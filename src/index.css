@@ -648,3 +648,12 @@ h1, h2, h3, h4, h5, h6 {
 .react-activity-calendar {
   margin: 0 auto;
 }
+
+/* Dashboard Banner and Avatar Hover States */
+.profile-banner.group:hover .banner-controls {
+  opacity: 1 !important;
+}
+
+.avatar-container.group:hover .avatar-overlay {
+  opacity: 1 !important;
+}

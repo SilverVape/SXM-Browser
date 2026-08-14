@@ -133,6 +133,16 @@ ipcMain.handle('select-directory', async () => {
   return result.canceled ? null : result.filePaths[0];
 });
 
+ipcMain.handle('select-image-file', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    filters: [
+      { name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'] }
+    ]
+  });
+  return result.canceled ? null : result.filePaths[0];
+});
+
 ipcMain.handle('update-watcher', async (event, dirPath) => {
   startWatcher(dirPath);
   return true;

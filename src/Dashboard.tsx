@@ -1,16 +1,17 @@
 import React, { useMemo } from 'react';
 import { ActivityCalendar } from 'react-activity-calendar';
 import { format, subYears } from 'date-fns';
-import { Trophy, Flame, Library, Play, CheckCircle } from 'lucide-react';
-import type { Project, DbData, ProjectFile } from './App';
+import { Trophy, Flame, Library, Play, CheckCircle, Image as ImageIcon, Camera } from 'lucide-react';
+import type { Project, DbData, ProjectFile, ArtistProfile } from './App';
 
 interface DashboardProps {
   projects: Project[];
   dbData: DbData;
   onProjectClick: (project: Project) => void;
+  updateArtistProfile: (profile: ArtistProfile) => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjectClick }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjectClick, updateArtistProfile }) => {
   const { activityData, currentStreak, longestStreak } = useMemo(() => {
     const activityMap: Record<string, number> = {};
     const oneYearAgo = subYears(new Date(), 1);
@@ -93,18 +94,103 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
     dark: ['rgba(255,255,255,0.05)', '#1f4d36', '#2d7a53', '#3caa71', 'var(--accent)'],
   };
 
+  const profile: ArtistProfile = dbData.artistProfile || {
+    name: 'Artist Name',
+    bannerType: 'gradient',
+    bannerValue: 'linear-gradient(135deg, var(--accent) 0%, #ff3366 100%)',
+  };
+
+  const handleBannerChange = async () => {
+    const file = await (window as any).electronAPI?.selectImageFile();
+    if (file) {
+      updateArtistProfile({ ...profile, bannerType: 'image', bannerValue: `file://${file}` });
+    }
+  };
+
+  const handleBannerGradient = () => {
+    const gradients = [
+      'linear-gradient(135deg, var(--accent) 0%, #ff3366 100%)',
+      'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)',
+      'linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)',
+      'linear-gradient(135deg, #fa709a 0%, #fee140 100%)',
+      'linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%)',
+      'linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%)'
+    ];
+    const currentIdx = gradients.indexOf(profile.bannerValue);
+    const nextIdx = (currentIdx + 1) % gradients.length;
+    updateArtistProfile({ ...profile, bannerType: 'gradient', bannerValue: gradients[nextIdx] });
+  };
+
+  const handleAvatarChange = async () => {
+    const file = await (window as any).electronAPI?.selectImageFile();
+    if (file) {
+      updateArtistProfile({ ...profile, avatarUrl: `file://${file}` });
+    }
+  };
+
   return (
-    <div className="dashboard-container" style={{ padding: '24px', maxWidth: '1000px', margin: '0 auto', color: '#fff' }}>
+    <div className="dashboard-container" style={{ padding: '0 0 24px 0', color: '#fff' }}>
       
-      <div style={{ display: 'flex', alignItems: 'center', gap: '20px', marginBottom: '32px' }}>
-        <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'linear-gradient(135deg, var(--accent) 0%, #ff3366 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '32px', fontWeight: 'bold' }}>
-          K
-        </div>
-        <div>
-          <h1 style={{ fontSize: '32px', margin: 0, marginBottom: '4px' }}>Artist Dashboard</h1>
-          <div style={{ color: 'var(--text-muted)', fontSize: '14px' }}>Welcome back. Keep the streak alive.</div>
+      {/* Notion-style Banner Section */}
+      <div 
+        className="profile-banner group" 
+        style={{ 
+          height: '250px', 
+          width: '100%', 
+          position: 'relative',
+          background: profile.bannerType === 'image' ? `url("${profile.bannerValue}") center/cover no-repeat` : profile.bannerValue,
+          borderBottom: '1px solid var(--border)'
+        }}
+      >
+        <div className="banner-controls" style={{ position: 'absolute', top: '16px', right: '16px', display: 'flex', gap: '8px', opacity: 0, transition: 'opacity 0.2s' }}>
+          <button className="button" style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', border: '1px solid rgba(255,255,255,0.1)' }} onClick={handleBannerGradient}>
+            Change Gradient
+          </button>
+          <button className="button" style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', border: '1px solid rgba(255,255,255,0.1)' }} onClick={handleBannerChange}>
+            <ImageIcon size={14} /> Upload Image/GIF
+          </button>
         </div>
       </div>
+
+      <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '0 24px' }}>
+        
+        {/* Avatar and Name */}
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: '20px', marginTop: '-40px', marginBottom: '32px' }}>
+          <div 
+            className="avatar-container group"
+            style={{ 
+              width: '120px', 
+              height: '120px', 
+              borderRadius: '50%', 
+              background: profile.avatarUrl ? `url("${profile.avatarUrl}") center/cover no-repeat` : 'var(--surface-hover)', 
+              border: '4px solid var(--bg-color)',
+              position: 'relative',
+              display: 'flex', 
+              alignItems: 'center', 
+              justifyContent: 'center', 
+              fontSize: '48px', 
+              fontWeight: 'bold',
+              cursor: 'pointer',
+              boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
+              overflow: 'hidden'
+            }}
+            onClick={handleAvatarChange}
+          >
+            {!profile.avatarUrl && profile.name.charAt(0).toUpperCase()}
+            <div className="avatar-overlay" style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0, transition: 'opacity 0.2s' }}>
+              <Camera size={24} />
+            </div>
+          </div>
+          <div style={{ paddingBottom: '10px' }}>
+            <input 
+              value={profile.name}
+              onChange={(e) => updateArtistProfile({ ...profile, name: e.target.value })}
+              style={{ fontSize: '32px', margin: 0, marginBottom: '4px', fontWeight: 'bold', background: 'transparent', border: 'none', color: '#fff', outline: 'none', width: '100%' }}
+              placeholder="Artist Name"
+            />
+            <div style={{ color: 'var(--text-muted)', fontSize: '14px' }}>Welcome back. Keep the streak alive.</div>
+          </div>
+        </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '32px' }}>
         <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
@@ -205,6 +291,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
             {doneProjects.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: '14px', fontStyle: 'italic' }}>No finished projects yet. Get to work!</div>}
           </div>
         </div>
+      </div>
       </div>
       
     </div>

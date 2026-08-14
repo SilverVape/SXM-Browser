@@ -8,5 +8,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getDbData: () => ipcRenderer.invoke('get-db-data'),
   saveDbData: (data) => ipcRenderer.invoke('save-db-data', data),
   selectDirectory: () => ipcRenderer.invoke('select-directory'),
+  selectImageFile: () => ipcRenderer.invoke('select-image-file'),
   updateWatcher: (dir) => ipcRenderer.invoke('update-watcher', dir),
 });

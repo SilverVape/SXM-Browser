@@ -11,6 +11,13 @@ export interface ProjectFile {
   modified: number;
 }
 
+export interface ArtistProfile {
+  name: string;
+  avatarUrl?: string;
+  bannerType: 'gradient' | 'image';
+  bannerValue: string;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -36,6 +43,7 @@ interface Collection {
 export interface DbData {
   projectsDir?: string;
   collections?: Collection[];
+  artistProfile?: ArtistProfile;
   projects: Record<string, {
     notes: string;
     heart: boolean;
@@ -212,6 +220,11 @@ function App() {
       lastModified: Date.now()
     };
     saveDb({ ...dbData, collections });
+  };
+
+  const updateArtistProfile = (profile: ArtistProfile) => {
+    const newData = { ...dbData, artistProfile: profile };
+    saveDb(newData);
   };
 
   const toggleStatus = (id: string) => {
@@ -473,7 +486,7 @@ function App() {
 
           <div className="main-content">
             {selectedCollectionId === 'dashboard' ? (
-              <Dashboard projects={projects} dbData={dbData} onProjectClick={(p) => { setSelectedCollectionId('all'); handleProjectSelect(p); }} />
+              <Dashboard projects={projects} dbData={dbData} onProjectClick={(p) => { setSelectedCollectionId('all'); handleProjectSelect(p); }} updateArtistProfile={updateArtistProfile} />
             ) : (
               <>
                 {selectedCollectionId !== 'all' && (
