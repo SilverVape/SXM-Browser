@@ -8,8 +8,28 @@
     "dev": "vite",
     "electron:dev": "concurrently -k \"cross-env BROWSER=none vite\" \"wait-on tcp:5173 && electron .\"",
     "build": "tsc -b && vite build",
+    "dist": "npm run build && electron-builder",
     "lint": "oxlint",
     "preview": "vite preview"
+  },
+  "build": {
+    "appId": "com.kshmr.browser",
+    "productName": "KSHMR Browser",
+    "directories": {
+      "output": "release"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "target": "dmg"
+    },
+    "files": [
+      "dist/**/*",
+      "main.cjs",
+      "preload.cjs",
+      "scanner.cjs",
+      "mailer.cjs",
+      "package.json"
+    ]
   },
   "dependencies": {
     "chokidar": "^3.6.0",
@@ -30,7 +50,7 @@
     "concurrently": "^10.0.4",
     "cross-env": "^10.1.0",
     "electron": "^29.4.6",
-    "electron-builder": "^26.15.3",
+    "electron-builder": "^24.13.3",
     "oxlint": "^1.75.0",
     "typescript": "~6.0.2",
     "vite": "^5.4.21",

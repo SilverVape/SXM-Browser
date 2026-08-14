@@ -64,8 +64,8 @@ function findProjects(dir, rootDir = dir, projects = []) {
       const type = hasAls ? 'ableton' : 'fl-studio';
       const bpm = hasAls ? extractBPM(projFile) : null;
       
-      // Look for a bounces/exports folder or wav files
-      const wavFiles = findWavFiles(dir);
+      // Look for audio files (.wav, .mp3, .flac) up to 2 levels deep
+      const wavFiles = findAudioFiles(dir);
 
       // Sort project files by last modified descending
       projectFiles.sort((a, b) => b.modified - a.modified);
@@ -118,36 +118,37 @@ function extractBPM(alsPath) {
   return null;
 }
 
-function findWavFiles(dir) {
-  const wavs = [];
+function findAudioFiles(dir, depth = 0, maxDepth = 2) {
+  let audio = [];
+  if (depth > maxDepth) return audio;
   try {
     const files = fs.readdirSync(dir);
     for (const file of files) {
+      if (file === 'node_modules' || file === '.git' || file === 'Backup') continue;
+      
       const fullPath = path.join(dir, file);
       const stat = fs.statSync(fullPath);
-      if (!stat.isDirectory() && file.endsWith('.wav')) {
-        wavs.push({
-          name: file,
-          path: fullPath,
-          created: stat.birthtimeMs
-        });
-      } else if (stat.isDirectory() && (file.toLowerCase() === 'bounce' || file.toLowerCase() === 'bounces' || file.toLowerCase() === 'export' || file.toLowerCase() === 'exports')) {
-        // also check inside bounce folders
-        const subFiles = fs.readdirSync(fullPath);
-        for (const sub of subFiles) {
-          if (sub.endsWith('.wav')) {
-            const subStat = fs.statSync(path.join(fullPath, sub));
-            wavs.push({
-              name: sub,
-              path: path.join(fullPath, sub),
-              created: subStat.birthtimeMs
-            });
-          }
+      
+      if (!stat.isDirectory()) {
+        const ext = path.extname(file).toLowerCase();
+        if (ext === '.wav' || ext === '.mp3' || ext === '.flac') {
+          audio.push({
+            name: file,
+            path: fullPath,
+            created: stat.mtimeMs // Use mtime as it's more reliable than birthtime on some OS
+          });
         }
+      } else {
+        audio = audio.concat(findAudioFiles(fullPath, depth + 1, maxDepth));
       }
     }
   } catch(e) {}
-  return wavs;
+  
+  if (depth === 0) {
+    // Sort by newest first
+    audio.sort((a, b) => b.created - a.created);
+  }
+  return audio;
 }
 
 module.exports = { findProjects };
