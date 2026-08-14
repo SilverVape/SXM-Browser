@@ -617,3 +617,34 @@ h1, h2, h3, h4, h5, h6 {
 .privacy-blur:hover {
   filter: blur(0px);
 }
+
+/* Dashboard Styles */
+.dashboard-container {
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.stat-card {
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+
+.dashboard-project-item {
+  transition: background 0.2s, transform 0.2s;
+}
+.dashboard-project-item:hover {
+  background: rgba(255,255,255,0.1) !important;
+  transform: translateX(4px);
+}
+
+/* Override react-activity-calendar tooltips if needed */
+.react-activity-calendar {
+  margin: 0 auto;
+}

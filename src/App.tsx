@@ -1,16 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { Search, FolderOpen, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, ToggleRight } from 'lucide-react';
+import { Search, FolderOpen, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, ToggleRight, LayoutDashboard } from 'lucide-react';
 import WaveSurfer from 'wavesurfer.js';
+import { Dashboard } from './Dashboard';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // Types
-interface ProjectFile {
+export interface ProjectFile {
   name: string;
   path: string;
   modified: number;
 }
 
-interface Project {
+export interface Project {
   id: string;
   name: string;
   folder: string;
@@ -32,7 +33,7 @@ interface Collection {
   lastModified?: number;
 }
 
-interface DbData {
+export interface DbData {
   projectsDir?: string;
   collections?: Collection[];
   projects: Record<string, {
@@ -52,7 +53,7 @@ function App() {
   const [dbData, setDbData] = useState<DbData>({ projects: {} });
   const [search, setSearch] = useState('');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string>('dashboard');
   const [showNewCollection, setShowNewCollection] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState('');
   const [newCollectionType, setNewCollectionType] = useState<'ep' | 'album' | 'playlist'>('ep');
@@ -380,8 +381,17 @@ function App() {
           {/* Left Navigation Sidebar */}
           <div className="left-sidebar">
             <div 
+              className={`collection-item ${selectedCollectionId === 'dashboard' ? 'active' : ''}`}
+              onClick={() => setSelectedCollectionId('dashboard')}
+            >
+              <LayoutDashboard size={18} />
+              <span>Dashboard</span>
+            </div>
+
+            <div 
               className={`collection-item ${selectedCollectionId === 'all' ? 'active' : ''}`}
               onClick={() => setSelectedCollectionId('all')}
+              style={{ marginTop: '8px' }}
             >
               <Library size={18} />
               <span>All Projects</span>
@@ -462,60 +472,64 @@ function App() {
           </div>
 
           <div className="main-content">
-            {selectedCollectionId !== 'all' && (
-              (() => {
-                const activeCol = (dbData.collections || []).find(c => c.id === selectedCollectionId);
-                if (!activeCol) return null;
-                return (
-                  <div className="collection-header-panel">
-                    <div style={{ flex: 1 }}>
-                      <h2 style={{ marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        {activeCol.type === 'ep' ? <Disc size={20} /> : activeCol.type === 'album' ? <Library size={20} /> : <ListMusic size={20} />}
-                        {activeCol.name}
-                      </h2>
-                      <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                        Last modified: {activeCol.lastModified ? new Date(activeCol.lastModified).toLocaleString() : 'Unknown'}
-                        &nbsp;&nbsp;•&nbsp;&nbsp;
-                        {activeCol.projects.length} tracks
-                      </div>
-                    </div>
-                    <div>
-                      <select 
-                        className="collection-select" 
-                        style={{ padding: '6px 12px', fontSize: '13px' }}
-                        value={activeCol.status || 'Draft'}
-                        onChange={(e) => updateCollectionStatus(activeCol.id, e.target.value)}
-                      >
-                        <option value="Draft">Draft</option>
-                        <option value="In Progress">In Progress</option>
-                        <option value="Mixed">Mixed</option>
-                        <option value="Mastered">Mastered</option>
-                        <option value="Released">Released</option>
-                        <option value="Archived">Archived</option>
-                      </select>
-                    </div>
-                  </div>
-                );
-              })()
-            )}
-            
-            {projects.length === 0 && !loading ? (
-              <div className="empty-state">
-                <FolderOpen className="empty-icon" />
-                <h3>{dbData.projectsDir ? 'No Projects Found' : 'No Folder Selected'}</h3>
-                <p>
-                  {dbData.projectsDir 
-                    ? 'No Ableton or FL Studio sets were found in the selected folder.' 
-                    : 'Click "Set Folder" to select your master projects directory.'}
-                </p>
-                {!dbData.projectsDir && (
-                  <button className="button primary" style={{ marginTop: '16px' }} onClick={handleSelectDirectory}>
-                    Select Projects Folder
-                  </button>
-                )}
-              </div>
+            {selectedCollectionId === 'dashboard' ? (
+              <Dashboard projects={projects} dbData={dbData} onProjectClick={(p) => { setSelectedCollectionId('all'); handleProjectSelect(p); }} />
             ) : (
-              <div className="project-list">
+              <>
+                {selectedCollectionId !== 'all' && (
+                  (() => {
+                    const activeCol = (dbData.collections || []).find(c => c.id === selectedCollectionId);
+                    if (!activeCol) return null;
+                    return (
+                      <div className="collection-header-panel">
+                        <div style={{ flex: 1 }}>
+                          <h2 style={{ marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            {activeCol.type === 'ep' ? <Disc size={20} /> : activeCol.type === 'album' ? <Library size={20} /> : <ListMusic size={20} />}
+                            {activeCol.name}
+                          </h2>
+                          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                            Last modified: {activeCol.lastModified ? new Date(activeCol.lastModified).toLocaleString() : 'Unknown'}
+                            &nbsp;&nbsp;•&nbsp;&nbsp;
+                            {activeCol.projects.length} tracks
+                          </div>
+                        </div>
+                        <div>
+                          <select 
+                            className="collection-select" 
+                            style={{ padding: '6px 12px', fontSize: '13px' }}
+                            value={activeCol.status || 'Draft'}
+                            onChange={(e) => updateCollectionStatus(activeCol.id, e.target.value)}
+                          >
+                            <option value="Draft">Draft</option>
+                            <option value="In Progress">In Progress</option>
+                            <option value="Mixed">Mixed</option>
+                            <option value="Mastered">Mastered</option>
+                            <option value="Released">Released</option>
+                            <option value="Archived">Archived</option>
+                          </select>
+                        </div>
+                      </div>
+                    );
+                  })()
+                )}
+                
+                {projects.length === 0 && !loading ? (
+                  <div className="empty-state">
+                    <FolderOpen className="empty-icon" />
+                    <h3>{dbData.projectsDir ? 'No Projects Found' : 'No Folder Selected'}</h3>
+                    <p>
+                      {dbData.projectsDir 
+                        ? 'No Ableton or FL Studio sets were found in the selected folder.' 
+                        : 'Click "Set Folder" to select your master projects directory.'}
+                    </p>
+                    {!dbData.projectsDir && (
+                      <button className="button primary" style={{ marginTop: '16px' }} onClick={handleSelectDirectory}>
+                        Select Projects Folder
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="project-list">
                 <div className="table-header">
                   <div></div> {/* Color */}
                   <div>Name</div>
@@ -636,6 +650,8 @@ function App() {
                   })}
                 </AnimatePresence>
               </div>
+            )}
+            </>
             )}
           </div>
 

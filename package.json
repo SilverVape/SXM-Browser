@@ -34,12 +34,14 @@
   "dependencies": {
     "chokidar": "^3.6.0",
     "clsx": "^2.1.1",
+    "date-fns": "^4.4.0",
     "dotenv": "^17.4.2",
     "fast-xml-parser": "^5.10.1",
     "framer-motion": "^13.1.0",
     "lucide-react": "^1.31.0",
     "nodemailer": "^9.0.5",
     "react": "^19.2.8",
+    "react-activity-calendar": "^3.2.1",
     "react-dom": "^19.2.8",
     "wavesurfer.js": "^7.12.11"
   },
