@@ -126,6 +126,9 @@ function findAudioFiles(dir, depth = 0, maxDepth = 2) {
     for (const file of files) {
       if (file === 'node_modules' || file === '.git' || file === 'Backup') continue;
       
+      const lowerFile = file.toLowerCase();
+      if (lowerFile === 'audio' || lowerFile === 'recorded' || lowerFile === 'sliced audio' || lowerFile === 'rendered' || lowerFile === 'stems' || lowerFile === 'samples') continue;
+
       const fullPath = path.join(dir, file);
       const stat = fs.statSync(fullPath);
       

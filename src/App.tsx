@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Search, FolderOpen, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, SkipBack, SkipForward, ToggleRight } from 'lucide-react';
+import { Search, FolderOpen, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, ToggleRight } from 'lucide-react';
+import WaveSurfer from 'wavesurfer.js';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // Types
@@ -64,6 +65,11 @@ function App() {
   const [currentAudio, setCurrentAudio] = useState<{ path: string; name: string } | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [autoPlay, setAutoPlay] = useState(true);
+  const [audioTime, setAudioTime] = useState(0);
+  const [audioDuration, setAudioDuration] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const waveformRef = React.useRef<HTMLDivElement>(null);
+  const wavesurfer = React.useRef<WaveSurfer | null>(null);
   
   // Note that electronAPI is exposed via preload script
   const api = (window as any).electronAPI;
@@ -86,6 +92,47 @@ function App() {
     setLoading(false);
   };
 
+  // Initialize WaveSurfer
+  useEffect(() => {
+    if (waveformRef.current && !wavesurfer.current) {
+      wavesurfer.current = WaveSurfer.create({
+        container: waveformRef.current,
+        waveColor: 'rgba(255,255,255,0.2)',
+        progressColor: 'rgba(0, 229, 255, 0.8)',
+        cursorColor: 'rgba(0, 229, 255, 1)',
+        barWidth: 2,
+        barGap: 2,
+        barRadius: 2,
+        height: 30,
+        normalize: true,
+      });
+
+      wavesurfer.current.on('play', () => setIsPlaying(true));
+      wavesurfer.current.on('pause', () => setIsPlaying(false));
+      wavesurfer.current.on('finish', () => setIsPlaying(false));
+      wavesurfer.current.on('timeupdate', (currentTime) => setAudioTime(currentTime));
+      wavesurfer.current.on('ready', (duration) => {
+        setAudioDuration(duration);
+        if (autoPlay) wavesurfer.current?.play();
+      });
+    }
+  }, [autoPlay]);
+
+  // Load audio when currentAudio changes
+  useEffect(() => {
+    if (wavesurfer.current && currentAudio) {
+      wavesurfer.current.load(`file://${currentAudio.path}`);
+    }
+  }, [currentAudio]);
+
+  // Handle volume changes
+  useEffect(() => {
+    if (wavesurfer.current) {
+      wavesurfer.current.setVolume(volume);
+    }
+  }, [volume]);
+
+
   const handleSelectDirectory = async () => {
     if (!api) return;
     const dir = await api.selectDirectory();
@@ -96,6 +143,7 @@ function App() {
       loadData();
     }
   };
+
 
   useEffect(() => {
     loadData();
@@ -249,17 +297,27 @@ function App() {
       // Auto play the most recent bounce
       const latestBounce = project.wavFiles[0];
       setCurrentAudio({ path: latestBounce.path, name: latestBounce.name });
-      setIsPlaying(true);
     }
   };
 
   const togglePlay = (audioPath: string, audioName: string) => {
     if (currentAudio?.path === audioPath) {
-      setIsPlaying(!isPlaying);
+      wavesurfer.current?.playPause();
     } else {
       setCurrentAudio({ path: audioPath, name: audioName });
-      setIsPlaying(true);
     }
+  };
+
+  const togglePlayGlobal = () => {
+    if (wavesurfer.current) {
+      wavesurfer.current.playPause();
+    }
+  };
+
+  const formatTime = (seconds: number) => {
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
   return (
@@ -695,22 +753,32 @@ function App() {
       {/* Global Bottom Player */}
       <div className="bottom-player">
         <div className="player-controls">
-          <button className="action-btn"><SkipBack size={18} fill="currentColor" /></button>
-          <button className="play-btn" style={{ width: 36, height: 36 }} onClick={() => setIsPlaying(!isPlaying)} disabled={!currentAudio}>
+          <button className="action-btn" onClick={() => wavesurfer.current?.seekTo(0)}><SkipBack size={18} fill="currentColor" /></button>
+          <button className="play-btn" style={{ width: 36, height: 36 }} onClick={togglePlayGlobal} disabled={!currentAudio}>
             {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" style={{ marginLeft: 3 }} />}
           </button>
-          <button className="action-btn"><SkipForward size={18} fill="currentColor" /></button>
+          <button className="action-btn" onClick={() => { if(wavesurfer.current) wavesurfer.current.seekTo(0.99); }}><SkipForward size={18} fill="currentColor" /></button>
         </div>
 
         <div className="player-info">
-          <div className="player-title">{currentAudio ? currentAudio.name : 'Select a project to play'}</div>
-          <div className="player-time">0:00 / 0:00</div>
+          <div className="player-title" title={currentAudio?.name}>{currentAudio ? currentAudio.name : 'Select a project to play'}</div>
+          <div className="player-time">{formatTime(audioTime)} / {formatTime(audioDuration)}</div>
         </div>
 
-        <div className="player-waveform"></div>
+        {/* Wavesurfer Container */}
+        <div className="player-waveform" ref={waveformRef} style={{ background: 'transparent' }}></div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <Volume2 size={18} color="var(--text-muted)" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginLeft: '12px' }}>
+          <button className="action-btn" style={{ padding: 0 }} onClick={() => setVolume(volume === 0 ? 1 : 0)}>
+            {volume === 0 ? <VolumeX size={18} color="var(--text-muted)" /> : <Volume2 size={18} color="var(--text-muted)" />}
+          </button>
+          <input 
+            type="range" 
+            min="0" max="1" step="0.01" 
+            value={volume} 
+            onChange={(e) => setVolume(parseFloat(e.target.value))}
+            style={{ width: '60px', accentColor: 'var(--accent)' }}
+          />
           <button 
             className={`button ${autoPlay ? 'primary' : ''}`} 
             style={{ padding: '6px 12px', fontSize: '11px', display: 'flex', gap: '6px', opacity: autoPlay ? 1 : 0.5 }}
@@ -720,17 +788,6 @@ function App() {
           </button>
         </div>
       </div>
-      
-      {/* Hidden native audio element */}
-      {currentAudio && (
-        <audio 
-          src={`file://${currentAudio.path}`}
-          autoPlay={isPlaying}
-          onPause={() => setIsPlaying(false)}
-          onPlay={() => setIsPlaying(true)}
-          style={{ display: 'none' }}
-        />
-      )}
     </div>
   );
 }
