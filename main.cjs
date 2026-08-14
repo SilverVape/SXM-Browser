@@ -1,0 +1,144 @@
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const chokidar = require('chokidar');
+const zlib = require('zlib');
+const { XMLParser } = require('fast-xml-parser');
+const nodemailer = require('nodemailer');
+const dotenv = require('dotenv');
+
+dotenv.config();
+
+let mainWindow;
+let notesWindow;
+
+const isDev = !app.isPackaged && process.env.NODE_ENV !== 'production';
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    titleBarStyle: 'hiddenInset',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  if (isDev) {
+    mainWindow.loadURL('http://localhost:5173');
+    // mainWindow.webContents.openDevTools();
+  } else {
+    mainWindow.loadFile(path.join(__dirname, 'dist', 'index.html'));
+  }
+}
+
+function createNotesWindow() {
+  if (notesWindow) {
+    notesWindow.focus();
+    return;
+  }
+
+  notesWindow = new BrowserWindow({
+    width: 400,
+    height: 500,
+    alwaysOnTop: true,
+    titleBarStyle: 'hiddenInset',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  const url = isDev 
+    ? 'http://localhost:5173/#/notes' 
+    : `file://${path.join(__dirname, 'dist', 'index.html')}#/notes`;
+    
+  notesWindow.loadURL(url);
+
+  notesWindow.on('closed', () => {
+    notesWindow = null;
+  });
+}
+
+let tray = null;
+const { Menu, Tray } = require('electron');
+
+function createTray() {
+  // Use a generic icon for now, would typically be a 16x16 png
+  // In dev, we might not have the icon, so we use a fallback or skip if missing
+  const iconPath = path.join(__dirname, 'public/vite.svg'); // Just an existing fallback
+  if (fs.existsSync(iconPath)) {
+    tray = new Tray(iconPath);
+    const contextMenu = Menu.buildFromTemplate([
+      { label: 'Show App', click: () => {
+          if (mainWindow) mainWindow.show();
+          else createWindow();
+        } 
+      },
+      { label: 'Floating Notes', click: () => createNotesWindow() },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() }
+    ]);
+    tray.setToolTip('KSHMR Browser');
+    tray.setContextMenu(contextMenu);
+  }
+}
+
+const { startWatcher } = require('./mailer.cjs');
+
+app.whenReady().then(() => {
+  createWindow();
+  createTray();
+  
+  // Start watcher on the mock projects directory for now (in real usage, user sets this path)
+  startWatcher('/Users/saksham/.gemini/antigravity-ide/scratch/kshmr-browser/mock-projects');
+
+  app.on('activate', function () {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', function () {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+// IPC Handlers
+ipcMain.handle('open-notes-window', () => {
+  createNotesWindow();
+});
+
+ipcMain.handle('open-in-finder', (event, filePath) => {
+  shell.showItemInFolder(filePath);
+});
+
+ipcMain.handle('launch-ableton', (event, filePath) => {
+  shell.openPath(filePath);
+});
+
+const { findProjects } = require('./scanner.cjs');
+
+// Mock Scanner for now, we'll implement the real one next
+ipcMain.handle('scan-projects', async (event, dirPath) => {
+  if (!dirPath || !fs.existsSync(dirPath)) {
+    // Default to a test dir if none provided, or just return empty
+    return [];
+  }
+  return findProjects(dirPath);
+});
+
+ipcMain.handle('get-db-data', () => {
+  const dbPath = path.join(app.getPath('userData'), 'kshmr-db.json');
+  if (fs.existsSync(dbPath)) {
+    return JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+  }
+  return { projects: {} };
+});
+
+ipcMain.handle('save-db-data', (event, data) => {
+  const dbPath = path.join(app.getPath('userData'), 'kshmr-db.json');
+  fs.writeFileSync(dbPath, JSON.stringify(data, null, 2), 'utf8');
+  return true;
+});
