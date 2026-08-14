@@ -1,0 +1,187 @@
+/* themes.css - 10 Distinctive Themes */
+
+/* Base Default UI Variables (overridden by themes below) */
+:root {
+  --font-body: 'Inter', sans-serif;
+  --font-heading: 'Outfit', sans-serif;
+  --app-bg-image: none;
+  --app-bg-blend: normal;
+}
+
+/* 1. Slate (Default) */
+.theme-slate {
+  --bg-color: #0f172a; /* Slate 900 */
+  --panel-bg: rgba(30, 41, 59, 0.7); /* Slate 800 */
+  --panel-border: rgba(255, 255, 255, 0.1);
+  --text-main: #f8fafc; /* Slate 50 */
+  --text-muted: #cbd5e1; /* Slate 300 */
+  --accent: #38bdf8; /* Sky 400 */
+  --accent-glow: rgba(56, 189, 248, 0.3);
+  --glass-bg: rgba(15, 23, 42, 0.85);
+  --glass-border: rgba(255, 255, 255, 0.15);
+  --surface: rgba(30, 41, 59, 0.9);
+  --surface-hover: rgba(51, 65, 85, 0.9);
+}
+
+/* 2. Monokai Pro */
+.theme-monokai {
+  --bg-color: #2D2A2E;
+  --panel-bg: rgba(64, 62, 65, 0.5);
+  --panel-border: rgba(252, 252, 250, 0.05);
+  --text-main: #FCFCFA;
+  --text-muted: #939293;
+  --accent: #FF6188; /* Monokai Pink */
+  --accent-glow: rgba(255, 97, 136, 0.3);
+  --health-green: #A9DC76;
+  --health-yellow: #FFD866;
+  --health-red: #FC9867;
+  --glass-bg: rgba(45, 42, 46, 0.9);
+  --glass-border: rgba(252, 252, 250, 0.1);
+  --surface: rgba(64, 62, 65, 0.8);
+  --surface-hover: rgba(90, 88, 91, 0.8);
+}
+
+/* 3. Solarized Dark */
+.theme-solarized {
+  --bg-color: #002b36;
+  --panel-bg: rgba(7, 54, 66, 0.6);
+  --panel-border: rgba(131, 148, 150, 0.1);
+  --text-main: #93a1a1;
+  --text-muted: #586e75;
+  --accent: #2aa198; /* Cyan */
+  --accent-glow: rgba(42, 161, 152, 0.3);
+  --health-green: #859900;
+  --health-yellow: #b58900;
+  --health-red: #dc322f;
+  --glass-bg: rgba(0, 43, 54, 0.85);
+  --glass-border: rgba(147, 161, 161, 0.1);
+  --surface: rgba(7, 54, 66, 0.9);
+  --surface-hover: rgba(14, 75, 92, 0.9);
+}
+
+/* 4. AMOLED Pitch */
+.theme-amoled {
+  --bg-color: #000000;
+  --panel-bg: rgba(10, 10, 10, 0.8);
+  --panel-border: rgba(255, 255, 255, 0.15);
+  --text-main: #ffffff;
+  --text-muted: #888888;
+  --accent: #39ff14; /* Neon Green */
+  --accent-glow: rgba(57, 255, 20, 0.4);
+  --health-green: #39ff14;
+  --health-yellow: #ffff00;
+  --health-red: #ff0000;
+  --glass-bg: rgba(0, 0, 0, 0.95);
+  --glass-border: rgba(255, 255, 255, 0.2);
+  --surface: rgba(15, 15, 15, 1);
+  --surface-hover: rgba(30, 30, 30, 1);
+}
+
+/* 5. Liquid Glass (Blurry) */
+.theme-glass {
+  --bg-color: #0f172a;
+  --panel-bg: rgba(255, 255, 255, 0.03);
+  --panel-border: rgba(255, 255, 255, 0.1);
+  --text-main: #ffffff;
+  --text-muted: #cbd5e1;
+  --accent: #00e5ff;
+  --accent-glow: rgba(0, 229, 255, 0.3);
+  --glass-bg: rgba(30, 32, 40, 0.25);
+  --glass-border: rgba(255, 255, 255, 0.15);
+  --surface: rgba(255, 255, 255, 0.05);
+  --surface-hover: rgba(255, 255, 255, 0.1);
+  --app-bg-image: radial-gradient(circle at 10% 20%, rgba(0, 229, 255, 0.2), transparent 40%),
+                  radial-gradient(circle at 90% 80%, rgba(255, 51, 102, 0.2), transparent 40%),
+                  radial-gradient(circle at 50% 50%, rgba(100, 50, 255, 0.1), transparent 50%);
+}
+
+/* 6. Nord */
+.theme-nord {
+  --bg-color: #2E3440;
+  --panel-bg: rgba(59, 66, 82, 0.6);
+  --panel-border: rgba(216, 222, 233, 0.1);
+  --text-main: #ECEFF4;
+  --text-muted: #D8DEE9;
+  --accent: #88C0D0; /* Frost Blue */
+  --accent-glow: rgba(136, 192, 208, 0.3);
+  --health-green: #A3BE8C;
+  --health-yellow: #EBCB8B;
+  --health-red: #BF616A;
+  --glass-bg: rgba(46, 52, 64, 0.9);
+  --glass-border: rgba(236, 239, 244, 0.1);
+  --surface: rgba(59, 66, 82, 0.9);
+  --surface-hover: rgba(67, 76, 94, 0.9);
+}
+
+/* 7. Gruvbox */
+.theme-gruvbox {
+  --bg-color: #282828;
+  --panel-bg: rgba(60, 56, 54, 0.7);
+  --panel-border: rgba(168, 153, 132, 0.15);
+  --text-main: #ebdbb2;
+  --text-muted: #a89984;
+  --accent: #fabd2f; /* Gruvbox Yellow */
+  --accent-glow: rgba(250, 189, 47, 0.3);
+  --health-green: #b8bb26;
+  --health-yellow: #d79921;
+  --health-red: #cc241d;
+  --glass-bg: rgba(40, 40, 40, 0.9);
+  --glass-border: rgba(235, 219, 178, 0.1);
+  --surface: rgba(60, 56, 54, 0.9);
+  --surface-hover: rgba(80, 73, 69, 0.9);
+}
+
+/* 8. Tokyo Night */
+.theme-tokyo {
+  --bg-color: #1a1b26;
+  --panel-bg: rgba(36, 40, 59, 0.6);
+  --panel-border: rgba(169, 177, 214, 0.1);
+  --text-main: #c0caf5;
+  --text-muted: #7aa2f7;
+  --accent: #bb9af7; /* Purple */
+  --accent-glow: rgba(187, 154, 247, 0.3);
+  --health-green: #9ece6a;
+  --health-yellow: #e0af68;
+  --health-red: #f7768e;
+  --glass-bg: rgba(26, 27, 38, 0.85);
+  --glass-border: rgba(122, 162, 247, 0.15);
+  --surface: rgba(36, 40, 59, 0.9);
+  --surface-hover: rgba(41, 46, 66, 0.9);
+}
+
+/* 9. Synthwave '84 */
+.theme-synthwave {
+  --bg-color: #262335;
+  --panel-bg: rgba(36, 27, 47, 0.7);
+  --panel-border: rgba(255, 126, 219, 0.2);
+  --text-main: #ffffff;
+  --text-muted: #f92aad;
+  --accent: #36f9f6; /* Cyan */
+  --accent-glow: rgba(54, 249, 246, 0.5);
+  --health-green: #72f1b8;
+  --health-yellow: #fede5d;
+  --health-red: #fe4450;
+  --glass-bg: rgba(38, 35, 53, 0.8);
+  --glass-border: rgba(54, 249, 246, 0.2);
+  --surface: rgba(43, 33, 58, 0.9);
+  --surface-hover: rgba(54, 43, 73, 0.9);
+  --app-bg-image: linear-gradient(180deg, rgba(38,35,53,1) 0%, rgba(255,126,219,0.1) 100%);
+}
+
+/* 10. Catppuccin Macchiato */
+.theme-catppuccin {
+  --bg-color: #24273a;
+  --panel-bg: rgba(54, 58, 79, 0.6);
+  --panel-border: rgba(184, 192, 224, 0.1);
+  --text-main: #cad3f5;
+  --text-muted: #a5adcb;
+  --accent: #c6a0f6; /* Mauve */
+  --accent-glow: rgba(198, 160, 246, 0.3);
+  --health-green: #a6da95;
+  --health-yellow: #eed49f;
+  --health-red: #ed8796;
+  --glass-bg: rgba(36, 39, 58, 0.9);
+  --glass-border: rgba(202, 211, 245, 0.1);
+  --surface: rgba(54, 58, 79, 0.9);
+  --surface-hover: rgba(73, 77, 100, 0.9);
+}

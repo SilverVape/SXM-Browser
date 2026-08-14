@@ -90,8 +90,20 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
   const doneProjects = projects.filter(p => dbData.projects[p.id]?.status === 'Done');
   
   const theme = {
-    light: ['var(--bg-color)', '#1f4d36', '#2d7a53', '#3caa71', 'var(--accent)'],
-    dark: ['rgba(255,255,255,0.05)', '#1f4d36', '#2d7a53', '#3caa71', 'var(--accent)'],
+    light: [
+      'var(--panel-bg)', 
+      'color-mix(in srgb, var(--accent) 25%, transparent)', 
+      'color-mix(in srgb, var(--accent) 50%, transparent)', 
+      'color-mix(in srgb, var(--accent) 75%, transparent)', 
+      'var(--accent)'
+    ],
+    dark: [
+      'var(--panel-bg)', 
+      'color-mix(in srgb, var(--accent) 25%, transparent)', 
+      'color-mix(in srgb, var(--accent) 50%, transparent)', 
+      'color-mix(in srgb, var(--accent) 75%, transparent)', 
+      'var(--accent)'
+    ],
   };
 
   const profile: ArtistProfile = dbData.artistProfile || {

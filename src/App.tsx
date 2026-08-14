@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, FolderOpen, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, ToggleRight, LayoutDashboard } from 'lucide-react';
+import { Search, FolderOpen, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, ToggleRight, LayoutDashboard, Palette } from 'lucide-react';
 import WaveSurfer from 'wavesurfer.js';
 import { Dashboard } from './Dashboard';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -42,6 +42,7 @@ interface Collection {
 
 export interface DbData {
   projectsDir?: string;
+  theme?: string;
   collections?: Collection[];
   artistProfile?: ArtistProfile;
   projects: Record<string, {
@@ -90,6 +91,13 @@ function App() {
     const db = await api.getDbData();
     const loadedDbData = db || { projects: {} };
     setDbData(loadedDbData);
+    
+    // Apply Theme
+    if (loadedDbData.theme) {
+      document.body.className = `theme-${loadedDbData.theme}`;
+    } else {
+      document.body.className = 'theme-slate';
+    }
 
     // Scan using configured directory
     if (loadedDbData.projectsDir) {
@@ -141,6 +149,13 @@ function App() {
     }
   }, [volume]);
 
+
+  const handleSelectTheme = (themeName: string) => {
+    const updatedDb = { ...dbData, theme: themeName };
+    setDbData(updatedDb);
+    document.body.className = `theme-${themeName}`;
+    api.saveDbData(updatedDb);
+  };
 
   const handleSelectDirectory = async () => {
     if (!api) return;
@@ -377,7 +392,28 @@ function App() {
             </button>
           </div>
 
-          <div style={{ display: 'flex', gap: '12px' }}>
+          <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+            <div className="theme-selector" style={{ position: 'relative' }}>
+              <select 
+                className="input" 
+                style={{ appearance: 'none', paddingRight: '32px', cursor: 'pointer', background: 'rgba(0,0,0,0.3)', fontSize: '13px' }}
+                value={dbData.theme || 'slate'}
+                onChange={(e) => handleSelectTheme(e.target.value)}
+              >
+                <option value="slate">Slate (Default)</option>
+                <option value="monokai">Monokai Pro</option>
+                <option value="solarized">Solarized Dark</option>
+                <option value="amoled">AMOLED Pitch</option>
+                <option value="glass">Liquid Glass</option>
+                <option value="nord">Nord</option>
+                <option value="gruvbox">Gruvbox</option>
+                <option value="tokyo">Tokyo Night</option>
+                <option value="synthwave">Synthwave '84</option>
+                <option value="catppuccin">Catppuccin</option>
+              </select>
+              <Palette size={14} style={{ position: 'absolute', right: '12px', top: '12px', pointerEvents: 'none', color: 'var(--text-muted)' }} />
+            </div>
+
             <button className="button" onClick={() => setPrivacyMode(!privacyMode)}>
               <EyeOff size={16} /> Privacy
             </button>
