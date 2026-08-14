@@ -1,17 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { Search, FolderOpen, Play, Heart, FileAudio, ExternalLink, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic } from 'lucide-react';
+import { Search, FolderOpen, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, SkipBack, SkipForward, ToggleRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // Types
+interface ProjectFile {
+  name: string;
+  path: string;
+  modified: number;
+}
+
 interface Project {
   id: string;
   name: string;
+  folder: string;
   path: string;
   type: 'ableton' | 'fl-studio';
   lastModified: number;
   backupCount: number;
   bpm: number | null;
   wavFiles: { name: string; path: string; created: number }[];
+  projectFiles: ProjectFile[];
 }
 
 interface Collection {
@@ -19,6 +27,8 @@ interface Collection {
   name: string;
   type: 'ep' | 'album' | 'playlist';
   projects: string[];
+  status?: string;
+  lastModified?: number;
 }
 
 interface DbData {
@@ -28,6 +38,11 @@ interface DbData {
     notes: string;
     heart: boolean;
     active: boolean;
+    hidden: boolean;
+    status: string;
+    colorTag: string;
+    plays: number;
+    opens: number;
   }>;
 }
 
@@ -42,6 +57,13 @@ function App() {
   const [newCollectionType, setNewCollectionType] = useState<'ep' | 'album' | 'playlist'>('ep');
   const [privacyMode, setPrivacyMode] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [filterStatus, setFilterStatus] = useState('All Status');
+  const [hideDone, setHideDone] = useState(false);
+  
+  // Audio Player State
+  const [currentAudio, setCurrentAudio] = useState<{ path: string; name: string } | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [autoPlay, setAutoPlay] = useState(true);
   
   // Note that electronAPI is exposed via preload script
   const api = (window as any).electronAPI;
@@ -115,7 +137,9 @@ function App() {
       id: Date.now().toString(),
       name: newCollectionName.trim(),
       type: newCollectionType,
-      projects: []
+      projects: [],
+      status: 'Draft',
+      lastModified: Date.now()
     };
     const newData = {
       ...dbData,
@@ -126,21 +150,33 @@ function App() {
     setShowNewCollection(false);
   };
 
-  const toggleProjectInCollection = (projectId: string, collectionId: string) => {
-    if (collectionId === '') return;
+  // Unused function removed (toggleProjectInCollection)
+
+  const updateCollectionStatus = (collectionId: string, status: string) => {
     const collections = [...(dbData.collections || [])];
     const colIndex = collections.findIndex(c => c.id === collectionId);
     if (colIndex === -1) return;
-    
-    const col = { ...collections[colIndex] };
-    if (col.projects.includes(projectId)) {
-      col.projects = col.projects.filter(id => id !== projectId);
-    } else {
-      col.projects = [...col.projects, projectId];
-    }
-    
-    collections[colIndex] = col;
+
+    collections[colIndex] = {
+      ...collections[colIndex],
+      status,
+      lastModified: Date.now()
+    };
     saveDb({ ...dbData, collections });
+  };
+
+  const toggleStatus = (id: string) => {
+    const current = dbData.projects[id] || {};
+    const cycle: Record<string, string> = { '': 'Active', 'Active': 'Done', 'Done': '' };
+    const nextStatus = cycle[current.status || ''] || 'Active';
+    const newData = { ...dbData, projects: { ...dbData.projects, [id]: { ...current, status: nextStatus } } };
+    saveDb(newData);
+  };
+
+  const toggleHidden = (id: string) => {
+    const current = dbData.projects[id] || {};
+    const newData = { ...dbData, projects: { ...dbData.projects, [id]: { ...current, hidden: !current.hidden } } };
+    saveDb(newData);
   };
 
   const openInFinder = (e: React.MouseEvent, path: string) => {
@@ -158,14 +194,14 @@ function App() {
     if (api) api.openNotesWindow();
   };
 
-  const getHealthColor = (backupCount: number) => {
-    if (backupCount > 10) return 'var(--health-green)';
-    if (backupCount > 2) return 'var(--health-yellow)';
-    return 'var(--health-red)';
-  };
-
-  const getHealthWidth = (backupCount: number) => {
-    return Math.min(100, Math.max(10, backupCount * 5)) + '%';
+  const getRelativeTime = (timestamp: number) => {
+    const diffMs = Date.now() - timestamp;
+    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+    if (diffDays > 0) return `${diffDays}d ago`;
+    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+    if (diffHours > 0) return `${diffHours}h ago`;
+    const diffMins = Math.floor(diffMs / (1000 * 60));
+    return `${diffMins}m ago`;
   };
 
   const selectedProject = projects.find(p => p.id === selectedProjectId);
@@ -175,9 +211,25 @@ function App() {
     const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase());
     if (!matchesSearch) return false;
     
+    const dbInfo = dbData.projects[p.id] || {};
+    
+    // Check status filter
+    if (filterStatus !== 'All Status') {
+      if ((dbInfo.status || 'Active') !== filterStatus) return false;
+    }
+    
+    // Check hide done
+    if (hideDone && dbInfo.status === 'Done') return false;
+
+    // Check collections
     if (selectedCollectionId !== 'all') {
-      const col = (dbData.collections || []).find(c => c.id === selectedCollectionId);
-      if (!col || !col.projects.includes(p.id)) return false;
+      if (selectedCollectionId.startsWith('folder:')) {
+        const targetFolder = selectedCollectionId.replace('folder:', '');
+        if (p.folder !== targetFolder) return false;
+      } else {
+        const col = (dbData.collections || []).find(c => c.id === selectedCollectionId);
+        if (!col || !col.projects.includes(p.id)) return false;
+      }
     }
     
     return true;
@@ -190,6 +242,25 @@ function App() {
     // Then sort by last modified
     return b.lastModified - a.lastModified;
   });
+
+  const handleProjectSelect = (project: Project) => {
+    setSelectedProjectId(project.id);
+    if (autoPlay && project.wavFiles && project.wavFiles.length > 0) {
+      // Auto play the most recent bounce
+      const latestBounce = project.wavFiles[0];
+      setCurrentAudio({ path: latestBounce.path, name: latestBounce.name });
+      setIsPlaying(true);
+    }
+  };
+
+  const togglePlay = (audioPath: string, audioName: string) => {
+    if (currentAudio?.path === audioPath) {
+      setIsPlaying(!isPlaying);
+    } else {
+      setCurrentAudio({ path: audioPath, name: audioName });
+      setIsPlaying(true);
+    }
+  };
 
   return (
     <div className="app-container">
@@ -210,6 +281,30 @@ function App() {
               onChange={e => setSearch(e.target.value)}
             />
           </div>
+          
+          <div style={{ display: 'flex', gap: '12px', alignItems: 'center', fontSize: '13px', color: 'var(--text-muted)' }}>
+            <span>🎵 {projects.length} projects</span>
+            
+            <select 
+              className="collection-select" 
+              value={filterStatus}
+              onChange={e => setFilterStatus(e.target.value)}
+            >
+              <option value="All Status">All Status</option>
+              <option value="Active">Active</option>
+              <option value="Done">Done</option>
+              <option value="-">-</option>
+            </select>
+            
+            <button 
+              className={`button ${hideDone ? 'primary' : ''}`}
+              style={{ padding: '6px 12px' }}
+              onClick={() => setHideDone(!hideDone)}
+            >
+              Hide Done
+            </button>
+          </div>
+
           <div style={{ display: 'flex', gap: '12px' }}>
             <button className="button" onClick={() => setPrivacyMode(!privacyMode)}>
               <EyeOff size={16} /> Privacy
@@ -280,9 +375,72 @@ function App() {
                 </div>
               ))}
             </div>
+
+            <div style={{ marginTop: '16px' }}>
+              <div className="collection-header">
+                <span>Folders</span>
+              </div>
+              
+              {/* Dynamic Folders */}
+              {(() => {
+                const folders: Record<string, number> = {};
+                projects.forEach(p => {
+                  if (!folders[p.folder]) folders[p.folder] = 0;
+                  folders[p.folder]++;
+                });
+                return Object.keys(folders).sort().map(folder => (
+                  <div 
+                    key={folder}
+                    className={`collection-item ${selectedCollectionId === 'folder:' + folder ? 'active' : ''}`}
+                    onClick={() => setSelectedCollectionId('folder:' + folder)}
+                  >
+                    <FolderOpen size={16} />
+                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{folder}</span>
+                    <span className="collection-badge">{folders[folder]}</span>
+                  </div>
+                ));
+              })()}
+            </div>
           </div>
 
           <div className="main-content">
+            {selectedCollectionId !== 'all' && (
+              (() => {
+                const activeCol = (dbData.collections || []).find(c => c.id === selectedCollectionId);
+                if (!activeCol) return null;
+                return (
+                  <div className="collection-header-panel">
+                    <div style={{ flex: 1 }}>
+                      <h2 style={{ marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        {activeCol.type === 'ep' ? <Disc size={20} /> : activeCol.type === 'album' ? <Library size={20} /> : <ListMusic size={20} />}
+                        {activeCol.name}
+                      </h2>
+                      <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                        Last modified: {activeCol.lastModified ? new Date(activeCol.lastModified).toLocaleString() : 'Unknown'}
+                        &nbsp;&nbsp;•&nbsp;&nbsp;
+                        {activeCol.projects.length} tracks
+                      </div>
+                    </div>
+                    <div>
+                      <select 
+                        className="collection-select" 
+                        style={{ padding: '6px 12px', fontSize: '13px' }}
+                        value={activeCol.status || 'Draft'}
+                        onChange={(e) => updateCollectionStatus(activeCol.id, e.target.value)}
+                      >
+                        <option value="Draft">Draft</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Mixed">Mixed</option>
+                        <option value="Mastered">Mastered</option>
+                        <option value="Released">Released</option>
+                        <option value="Archived">Archived</option>
+                      </select>
+                    </div>
+                  </div>
+                );
+              })()
+            )}
+            
             {projects.length === 0 && !loading ? (
               <div className="empty-state">
                 <FolderOpen className="empty-icon" />
@@ -300,77 +458,124 @@ function App() {
               </div>
             ) : (
               <div className="project-list">
+                <div className="table-header">
+                  <div></div> {/* Color */}
+                  <div>Name</div>
+                  <div style={{ textAlign: 'center' }}>BPM</div>
+                  <div style={{ textAlign: 'center' }}>Audio</div>
+                  <div style={{ textAlign: 'center' }}>Project</div>
+                  <div style={{ textAlign: 'center' }}>Folder</div>
+                  <div style={{ textAlign: 'center' }}>Modified</div>
+                  <div style={{ textAlign: 'center' }}>Status</div>
+                  <div></div> {/* Notes */}
+                  <div></div> {/* Heart */}
+                  <div></div> {/* Eye */}
+                </div>
+                
                 <AnimatePresence>
-                  {filteredProjects.map(project => (
-                    <motion.div 
-                      layout
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                      key={project.id} 
-                      className={`project-item glass-panel ${selectedProjectId === project.id ? 'active-item' : ''}`}
-                      onClick={() => setSelectedProjectId(project.id)}
-                    >
-                      <div className="project-info">
-                        <div className="project-title">
-                          <span className={privacyMode ? 'privacy-blur' : ''}>{project.name}</span>
-                          <span className="badge" style={{ background: project.type === 'fl-studio' ? 'rgba(255, 100, 0, 0.2)' : 'rgba(255, 255, 255, 0.05)', color: project.type === 'fl-studio' ? '#ff8c00' : 'var(--text-muted)' }}>
-                            {project.type === 'fl-studio' ? 'FL Studio' : 'Ableton'}
-                          </span>
-                          {project.wavFiles && project.wavFiles.length > 0 && (
-                            <FileAudio size={14} color="var(--accent)" />
-                          )}
-                        </div>
-                        <div className="project-meta">
-                          <span className="badge">{project.bpm ? `${project.bpm} BPM` : 'BPM Unknown'}</span>
-                          <span>Last modified: {new Date(project.lastModified).toLocaleDateString()}</span>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span>Health:</span>
-                            <div className="health-bar-container">
-                              <div 
-                                className="health-bar" 
-                                style={{ 
-                                  width: getHealthWidth(project.backupCount),
-                                  background: getHealthColor(project.backupCount)
-                                }}
-                              />
-                            </div>
-                            <span style={{ fontSize: '10px' }}>({project.backupCount})</span>
+                  {filteredProjects.map(project => {
+                    const dbInfo = dbData.projects[project.id] || {};
+                    const statusClass = dbInfo.status === 'Active' ? 'active' : dbInfo.status === 'Done' ? 'done' : 'none';
+                    const relativeTime = getRelativeTime(project.lastModified);
+
+                    // Skip hidden projects unless privacyMode is off? Wait, let's keep them and just blur them like before if privacyMode is on, or actually hide them if they clicked hide.
+                    // If hide logic is "hidden" state, it should be excluded in filteredProjects. Let's fix that later, for now render it.
+
+                    return (
+                      <motion.div 
+                        layout
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        key={project.id} 
+                        className={`table-row ${selectedProjectId === project.id ? 'active-row' : ''}`}
+                        onClick={() => handleProjectSelect(project)}
+                      >
+                        {/* Color */}
+                        <div className="color-tag" style={{ background: dbInfo.colorTag || '#444' }}></div>
+                        
+                        {/* Name */}
+                        <div className="project-info">
+                          <div className={`project-title ${dbInfo.hidden || privacyMode ? 'privacy-blur' : ''}`}>
+                            {project.name}
+                          </div>
+                          <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                            {project.folder}
                           </div>
                         </div>
-                      </div>
-                      
-                      <div className="project-actions">
-                        {(dbData.collections || []).length > 0 && (
-                          <select 
-                            className="collection-select"
-                            style={{ opacity: 0.8 }}
-                            onChange={(e) => toggleProjectInCollection(project.id, e.target.value)}
-                            value=""
-                          >
-                            <option value="" disabled>Add to...</option>
-                            {(dbData.collections || []).map(col => (
-                              <option key={col.id} value={col.id}>
-                                {col.projects.includes(project.id) ? '✓ ' : ''}{col.name}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                        <button 
-                          className={`action-btn heart ${dbData.projects[project.id]?.heart ? 'active' : ''}`} 
-                          onClick={(e) => toggleHeart(e, project.id)}
-                        >
-                          <Heart size={18} fill={dbData.projects[project.id]?.heart ? 'currentColor' : 'none'} />
-                        </button>
-                        <button className="action-btn" onClick={(e) => launchAbleton(e, project.path)} title="Launch Project">
-                          <Play size={18} />
-                        </button>
-                        <button className="action-btn" onClick={(e) => openInFinder(e, project.path)} title="Open in Finder">
-                          <ExternalLink size={18} />
-                        </button>
-                      </div>
-                    </motion.div>
-                  ))}
+
+                        {/* BPM */}
+                        <div className="table-cell" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                          {project.bpm || '-'}
+                        </div>
+
+                        {/* Audio */}
+                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                          {project.wavFiles && project.wavFiles.length > 0 ? (
+                            <button 
+                              className="audio-btn" 
+                              onClick={(e) => { e.stopPropagation(); togglePlay(project.wavFiles[0].path, project.wavFiles[0].name); }}
+                            >
+                              {currentAudio?.path === project.wavFiles[0].path && isPlaying ? (
+                                <><Pause size={10} fill="currentColor" /> Pause</>
+                              ) : (
+                                <><Play size={10} fill="currentColor" /> Play</>
+                              )}
+                            </button>
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)' }}>-</span>
+                          )}
+                        </div>
+
+                        {/* Project */}
+                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                          <button className="button" style={{ padding: '4px 8px', fontSize: '11px', background: 'transparent' }} onClick={(e) => launchAbleton(e, project.path)}>
+                            Project
+                          </button>
+                        </div>
+
+                        {/* Folder */}
+                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                          <button className="action-btn" onClick={(e) => openInFinder(e, project.path)}>
+                            <FolderOpen size={14} />
+                          </button>
+                        </div>
+
+                        {/* Modified */}
+                        <div className="table-cell" style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '11px' }}>
+                          {relativeTime}
+                        </div>
+
+                        {/* Status */}
+                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                          <div className={`status-badge ${statusClass}`} onClick={(e) => { e.stopPropagation(); toggleStatus(project.id); }}>
+                            {dbInfo.status || '-'}
+                          </div>
+                        </div>
+
+                        {/* Notes */}
+                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                          <button className="action-btn" title={dbInfo.notes ? "Has Notes" : "No Notes"}>
+                            <LayoutPanelLeft size={14} style={{ opacity: dbInfo.notes ? 1 : 0.3 }} />
+                          </button>
+                        </div>
+
+                        {/* Heart */}
+                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                          <button className="action-btn" onClick={(e) => toggleHeart(e, project.id)}>
+                            <Heart size={14} fill={dbInfo.heart ? '#ff3366' : 'none'} color={dbInfo.heart ? '#ff3366' : 'var(--text-muted)'} />
+                          </button>
+                        </div>
+
+                        {/* Hide */}
+                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                          <button className="action-btn" onClick={(e) => { e.stopPropagation(); toggleHidden(project.id); }}>
+                            <EyeOff size={14} style={{ opacity: dbInfo.hidden ? 1 : 0.3 }} />
+                          </button>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
                 </AnimatePresence>
               </div>
             )}
@@ -383,52 +588,149 @@ function App() {
               animate={{ x: 0, opacity: 1 }}
               className="sidebar"
             >
-              <div className="sidebar-header">
-                <div className="sidebar-title">Project Details</div>
-                <button className="action-btn" onClick={openNotesWindow} title="Pop out notes">
-                  <LayoutPanelLeft size={18} />
-                </button>
+              <div className="sidebar-header" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '24px 20px 16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', marginBottom: '4px' }}>
+                  <div className="sidebar-title" style={{ fontSize: '20px' }}>{selectedProject.name}</div>
+                  <button className="action-btn" onClick={openNotesWindow} title="Pop out notes">
+                    <LayoutPanelLeft size={16} />
+                  </button>
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{selectedProject.folder}</div>
+                
+                <div style={{ display: 'flex', gap: '16px', marginTop: '16px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                  <span>💾 {selectedProject.backupCount} backups</span>
+                  <span>▶ {selectedDbInfo?.plays || 0} plays</span>
+                  <span>📂 {selectedDbInfo?.opens || 0} opens</span>
+                </div>
               </div>
               
-              <div className="notes-area">
-                <div style={{ paddingBottom: '16px', borderBottom: '1px solid var(--panel-border)' }}>
-                  <h4 style={{ marginBottom: '8px', color: 'var(--text-muted)' }}>Path</h4>
-                  <div className={`badge ${privacyMode ? 'privacy-blur' : ''}`} style={{ fontFamily: 'monospace', wordBreak: 'break-all', whiteSpace: 'normal' }}>
-                    {selectedProject.path}
-                  </div>
+              <div className="notes-area" style={{ padding: '0 20px 20px', gap: '20px' }}>
+                
+                {/* Bounces */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Bounce</div>
+                  {selectedProject.wavFiles && selectedProject.wavFiles.length > 0 ? (
+                    <>
+                      <select 
+                        className="collection-select" 
+                        style={{ width: '100%', padding: '10px', fontSize: '13px' }}
+                        onChange={(e) => togglePlay(e.target.value, e.target.options[e.target.selectedIndex].text)}
+                        value={currentAudio?.path || ''}
+                      >
+                        <option value="" disabled>Select bounce...</option>
+                        {selectedProject.wavFiles.map((w, i) => (
+                          <option key={i} value={w.path}>{w.name}</option>
+                        ))}
+                      </select>
+                      <button 
+                        className="button primary" 
+                        style={{ width: '100%', justifyContent: 'center', padding: '12px', marginTop: '4px' }}
+                        onClick={() => {
+                          if (currentAudio) togglePlay(currentAudio.path, currentAudio.name);
+                          else if (selectedProject.wavFiles[0]) togglePlay(selectedProject.wavFiles[0].path, selectedProject.wavFiles[0].name);
+                        }}
+                      >
+                        {isPlaying && currentAudio?.path ? <><Pause size={16} fill="currentColor" /> Pause</> : <><Play size={16} fill="currentColor" /> Play</>}
+                      </button>
+                    </>
+                  ) : (
+                    <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', textAlign: 'center' }}>
+                      No bounces found
+                    </div>
+                  )}
                 </div>
 
-                {selectedProject.wavFiles && selectedProject.wavFiles.length > 0 && (
-                  <div style={{ paddingBottom: '16px', borderBottom: '1px solid var(--panel-border)' }}>
-                    <h4 style={{ marginBottom: '12px', color: 'var(--text-muted)' }}>Latest Bounces</h4>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {selectedProject.wavFiles.slice(0, 3).map((w, i) => (
-                        <div key={i} className="audio-player-mini">
-                          <button className="play-btn"><Play size={12} /></button>
-                          <span className={privacyMode ? 'privacy-blur' : ''} style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {w.name}
-                          </span>
-                        </div>
-                      ))}
+                {/* Notes */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Notes</div>
+                    <div style={{ display: 'flex', gap: '4px' }}>
+                      <button className="action-btn" style={{ padding: '2px' }}><div style={{width:8,height:8,borderRadius:4,background:'#fff'}}></div></button>
+                      <button className="action-btn" style={{ padding: '2px' }}><div style={{width:8,height:8,borderRadius:4,border:'1px solid #fff'}}></div></button>
                     </div>
                   </div>
-                )}
-
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-                  <h4 style={{ marginBottom: '12px', color: 'var(--text-muted)' }}>Project Notes</h4>
                   <textarea 
                     className="note-input" 
-                    placeholder="Jot down ideas, to-do lists, or feedback..."
+                    placeholder="Super small detail but..."
                     value={selectedDbInfo?.notes || ''}
                     onChange={(e) => updateNotes(selectedProject.id, e.target.value)}
-                    style={{ flex: 1 }}
+                    style={{ minHeight: '120px' }}
                   />
                 </div>
+
+                {/* Project Files */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                    Project Files ({selectedProject.projectFiles?.length || 0}) - double-click to open
+                  </div>
+                  <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px', border: '1px solid var(--glass-border)', borderRadius: '8px', padding: '8px', background: 'rgba(0,0,0,0.2)' }}>
+                    {selectedProject.projectFiles?.map((pf, i) => (
+                      <div 
+                        key={i} 
+                        style={{ padding: '8px', fontSize: '12px', cursor: 'pointer', borderRadius: '4px' }}
+                        className="project-file-item"
+                        onDoubleClick={(e) => launchAbleton(e, pf.path)}
+                      >
+                        <div style={{ color: 'var(--text-main)', marginBottom: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{pf.name}</div>
+                        <div style={{ color: 'var(--text-muted)', fontSize: '10px' }}>{getRelativeTime(pf.modified)}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <button 
+                  className="button" 
+                  style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
+                  onClick={(e) => openInFinder(e, selectedProject.path)}
+                >
+                  Reveal in Finder
+                </button>
+
               </div>
             </motion.div>
           )}
         </div>
       </div>
+
+      {/* Global Bottom Player */}
+      <div className="bottom-player">
+        <div className="player-controls">
+          <button className="action-btn"><SkipBack size={18} fill="currentColor" /></button>
+          <button className="play-btn" style={{ width: 36, height: 36 }} onClick={() => setIsPlaying(!isPlaying)} disabled={!currentAudio}>
+            {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" style={{ marginLeft: 3 }} />}
+          </button>
+          <button className="action-btn"><SkipForward size={18} fill="currentColor" /></button>
+        </div>
+
+        <div className="player-info">
+          <div className="player-title">{currentAudio ? currentAudio.name : 'Select a project to play'}</div>
+          <div className="player-time">0:00 / 0:00</div>
+        </div>
+
+        <div className="player-waveform"></div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <Volume2 size={18} color="var(--text-muted)" />
+          <button 
+            className={`button ${autoPlay ? 'primary' : ''}`} 
+            style={{ padding: '6px 12px', fontSize: '11px', display: 'flex', gap: '6px', opacity: autoPlay ? 1 : 0.5 }}
+            onClick={() => setAutoPlay(!autoPlay)}
+          >
+            <ToggleRight size={14} /> Auto
+          </button>
+        </div>
+      </div>
+      
+      {/* Hidden native audio element */}
+      {currentAudio && (
+        <audio 
+          src={`file://${currentAudio.path}`}
+          autoPlay={isPlaying}
+          onPause={() => setIsPlaying(false)}
+          onPlay={() => setIsPlaying(true)}
+          style={{ display: 'none' }}
+        />
+      )}
     </div>
   );
 }

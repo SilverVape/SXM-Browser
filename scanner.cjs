@@ -8,16 +8,16 @@ const parser = new XMLParser({
   attributeNamePrefix: '@_',
 });
 
-function findProjects(dir, projects = []) {
+function findProjects(dir, rootDir = dir, projects = []) {
   try {
     const files = fs.readdirSync(dir);
     
-    // Check if current directory is an Ableton or FL Studio Project
     let hasAls = false;
     let hasFlp = false;
     let projFile = null;
     let backupCount = 0;
     let lastModified = 0;
+    let projectFiles = []; // Track all .als/.flp files
     
     for (const file of files) {
       const fullPath = path.join(dir, file);
@@ -25,24 +25,36 @@ function findProjects(dir, projects = []) {
       
       if (stat.isDirectory()) {
         if (file === 'Backup') {
-          // Count backups
+          // Count backups and add them to projectFiles
           const backupFiles = fs.readdirSync(fullPath);
-          backupCount = backupFiles.filter(f => f.endsWith('.als') || f.endsWith('.flp')).length;
+          for (const bf of backupFiles) {
+            if (bf.endsWith('.als') || bf.endsWith('.flp')) {
+              backupCount++;
+              const bs = fs.statSync(path.join(fullPath, bf));
+              projectFiles.push({
+                name: bf,
+                path: path.join(fullPath, bf),
+                modified: bs.mtimeMs
+              });
+            }
+          }
         } else if (file !== 'node_modules' && file !== '.git') {
-          findProjects(fullPath, projects);
+          findProjects(fullPath, rootDir, projects);
         }
-      } else if (file.endsWith('.als')) {
-        hasAls = true;
+      } else if (file.endsWith('.als') || file.endsWith('.flp')) {
+        if (file.endsWith('.als')) hasAls = true;
+        if (file.endsWith('.flp')) hasFlp = true;
+        
         projFile = fullPath;
         if (stat.mtimeMs > lastModified) {
           lastModified = stat.mtimeMs;
         }
-      } else if (file.endsWith('.flp')) {
-        hasFlp = true;
-        projFile = fullPath;
-        if (stat.mtimeMs > lastModified) {
-          lastModified = stat.mtimeMs;
-        }
+        
+        projectFiles.push({
+          name: file,
+          path: fullPath,
+          modified: stat.mtimeMs
+        });
       }
     }
     
@@ -50,20 +62,32 @@ function findProjects(dir, projects = []) {
       // It's a project
       const name = path.basename(dir);
       const type = hasAls ? 'ableton' : 'fl-studio';
-      const bpm = hasAls ? extractBPM(projFile) : null; // Parsing FLP binary is complex, skip for now
+      const bpm = hasAls ? extractBPM(projFile) : null;
       
       // Look for a bounces/exports folder or wav files
       const wavFiles = findWavFiles(dir);
 
+      // Sort project files by last modified descending
+      projectFiles.sort((a, b) => b.modified - a.modified);
+
+      // Calculate top-level subfolder
+      let relativePath = path.relative(rootDir, dir);
+      let topFolder = relativePath.split(path.sep)[0];
+      if (!topFolder || topFolder === '.' || topFolder === name) {
+        topFolder = 'Root Projects';
+      }
+
       projects.push({
         id: dir,
         name: name,
+        folder: topFolder,
         path: dir,
         type: type,
         lastModified: lastModified,
         backupCount: backupCount,
         bpm: bpm,
-        wavFiles: wavFiles
+        wavFiles: wavFiles,
+        projectFiles: projectFiles
       });
     }
   } catch (err) {
