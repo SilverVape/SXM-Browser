@@ -99,8 +99,10 @@ app.whenReady().then(() => {
   const dbPath = path.join(app.getPath('userData'), 'kshmr-db.json');
   if (fs.existsSync(dbPath)) {
     const data = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
-    if (data.projectsDir) {
-      startWatcher(data.projectsDir);
+    if (data.scanPaths && data.scanPaths.length > 0) {
+      startWatcher(data.scanPaths);
+    } else if (data.projectsDir) {
+      startWatcher([data.projectsDir]);
     }
   }
 
@@ -150,13 +152,21 @@ ipcMain.handle('update-watcher', async (event, dirPath) => {
 
 const { findProjects } = require('./scanner.cjs');
 
-// Mock Scanner for now, we'll implement the real one next
-ipcMain.handle('scan-projects', async (event, dirPath) => {
-  if (!dirPath || !fs.existsSync(dirPath)) {
-    // Default to a test dir if none provided, or just return empty
-    return [];
+// Scanner handler
+ipcMain.handle('scan-projects', async (event, dirPaths) => {
+  if (!dirPaths) return [];
+  
+  const pathsToScan = Array.isArray(dirPaths) ? dirPaths : [dirPaths];
+  let allProjects = [];
+  
+  for (const dirPath of pathsToScan) {
+    if (fs.existsSync(dirPath)) {
+      const projects = findProjects(dirPath);
+      allProjects = allProjects.concat(projects);
+    }
   }
-  return findProjects(dirPath);
+  
+  return allProjects;
 });
 
 ipcMain.handle('get-db-data', () => {

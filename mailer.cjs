@@ -23,21 +23,27 @@ if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
 
 let currentWatcher = null;
 
-function startWatcher(dirToWatch) {
+function startWatcher(dirsToWatch) {
   if (currentWatcher) {
     currentWatcher.close();
     currentWatcher = null;
   }
 
-  if (!dirToWatch || !fs.existsSync(dirToWatch)) {
-    console.log('Skipping watcher, invalid directory:', dirToWatch);
+  if (!dirsToWatch) return;
+  const paths = Array.isArray(dirsToWatch) ? dirsToWatch : [dirsToWatch];
+  const validPaths = paths.filter(p => fs.existsSync(p));
+  
+  if (validPaths.length === 0) {
+    console.log('Skipping watcher, no valid directories provided.');
     return;
   }
 
-  console.log(`Starting chokidar watcher on ${dirToWatch}...`);
+  console.log(`Starting chokidar watcher on ${validPaths.join(', ')}...`);
+  
+  const globPaths = validPaths.map(p => path.join(p, '**/*.wav'));
   
   // Watch for new .wav files
-  const watcher = chokidar.watch(path.join(dirToWatch, '**/*.wav'), {
+  const watcher = chokidar.watch(globPaths, {
     ignored: /(^|[\/\\])\../, // ignore dotfiles
     persistent: true,
     ignoreInitial: true, // ignore files that are already there

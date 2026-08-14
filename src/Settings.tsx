@@ -1,0 +1,194 @@
+import { useState } from 'react';
+import { motion } from 'framer-motion';
+import { X, FolderOpen, Palette, Trash2, Database, Shield } from 'lucide-react';
+import type { DbData } from './App';
+
+interface SettingsProps {
+  dbData: DbData;
+  setDbData: (data: DbData) => void;
+  onClose: () => void;
+  api: any;
+  handleSelectTheme: (theme: string) => void;
+  privacyMode: boolean;
+  setPrivacyMode: (val: boolean) => void;
+}
+
+export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectTheme, privacyMode, setPrivacyMode }: SettingsProps) {
+  const [activeTab, setActiveTab] = useState<'appearance' | 'storage' | 'preferences'>('appearance');
+
+  const scanPaths = dbData.scanPaths || (dbData.projectsDir ? [dbData.projectsDir] : []);
+
+  const addPath = async () => {
+    const dir = await api.selectDirectory();
+    if (dir && !scanPaths.includes(dir)) {
+      const newPaths = [...scanPaths, dir];
+      const updatedDb = { ...dbData, scanPaths: newPaths };
+      setDbData(updatedDb);
+      api.saveDbData(updatedDb);
+    }
+  };
+
+  const removePath = (pathToRemove: string) => {
+    const newPaths = scanPaths.filter(p => p !== pathToRemove);
+    const updatedDb = { ...dbData, scanPaths: newPaths };
+    setDbData(updatedDb);
+    api.saveDbData(updatedDb);
+  };
+
+  const clearCache = () => {
+    if (confirm('Are you sure you want to clear your local cache? This will not delete your projects, but will clear plays and hearts.')) {
+      const resetDb = { scanPaths: dbData.scanPaths, theme: dbData.theme, projects: {} };
+      setDbData(resetDb as any);
+      api.saveDbData(resetDb);
+    }
+  };
+
+  return (
+    <div style={{
+      position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
+      backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center',
+      backdropFilter: 'blur(8px)'
+    }}>
+      <motion.div 
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.95 }}
+        style={{
+          width: '700px', height: '500px',
+          backgroundColor: 'var(--panel-bg)',
+          borderRadius: '16px', border: '1px solid var(--panel-border)',
+          display: 'flex', overflow: 'hidden',
+          boxShadow: '0 24px 48px rgba(0,0,0,0.5)'
+        }}
+      >
+        {/* Sidebar */}
+        <div style={{ width: '200px', backgroundColor: 'rgba(0,0,0,0.2)', borderRight: '1px solid var(--panel-border)', padding: '24px 16px' }}>
+          <h2 style={{ fontSize: '18px', marginBottom: '24px', paddingLeft: '8px', color: 'var(--text-main)' }}>Settings</h2>
+          
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            <button className={`button ${activeTab === 'appearance' ? 'primary' : ''}`} style={{ justifyContent: 'flex-start' }} onClick={() => setActiveTab('appearance')}>
+              <Palette size={16} /> Appearance
+            </button>
+            <button className={`button ${activeTab === 'storage' ? 'primary' : ''}`} style={{ justifyContent: 'flex-start' }} onClick={() => setActiveTab('storage')}>
+              <FolderOpen size={16} /> Storage & Paths
+            </button>
+            <button className={`button ${activeTab === 'preferences' ? 'primary' : ''}`} style={{ justifyContent: 'flex-start' }} onClick={() => setActiveTab('preferences')}>
+              <Database size={16} /> Preferences
+            </button>
+          </div>
+        </div>
+
+        {/* Content */}
+        <div style={{ flex: 1, padding: '32px', position: 'relative', overflowY: 'auto' }}>
+          <button className="action-btn" style={{ position: 'absolute', top: '24px', right: '24px' }} onClick={onClose}>
+            <X size={20} />
+          </button>
+
+          {activeTab === 'appearance' && (
+            <div>
+              <h3 style={{ fontSize: '20px', marginBottom: '24px', color: 'var(--text-main)' }}>Appearance</h3>
+              
+              <div style={{ marginBottom: '24px' }}>
+                <label style={{ display: 'block', marginBottom: '8px', color: 'var(--text-muted)' }}>Theme Palette</label>
+                <div style={{ position: 'relative', width: '250px' }}>
+                  <select 
+                    className="input" 
+                    style={{ appearance: 'none', paddingRight: '32px', cursor: 'pointer', background: 'rgba(0,0,0,0.3)', width: '100%', color: 'var(--text-main)' }}
+                    value={dbData.theme || 'slate'}
+                    onChange={(e) => handleSelectTheme(e.target.value)}
+                  >
+                    <option value="slate">Slate (Default)</option>
+                    <option value="monokai">Monokai Pro</option>
+                    <option value="solarized">Solarized Dark</option>
+                    <option value="amoled">AMOLED Pitch</option>
+                    <option value="glass">Liquid Glass</option>
+                    <option value="nord">Nord</option>
+                    <option value="gruvbox">Gruvbox</option>
+                    <option value="tokyo">Tokyo Night</option>
+                    <option value="synthwave">Synthwave '84</option>
+                    <option value="catppuccin">Catppuccin</option>
+                  </select>
+                  <Palette size={14} style={{ position: 'absolute', right: '12px', top: '12px', pointerEvents: 'none', color: 'var(--text-muted)' }} />
+                </div>
+              </div>
+
+              <div style={{ marginBottom: '24px' }}>
+                <label style={{ display: 'block', marginBottom: '8px', color: 'var(--text-muted)' }}>Privacy Mode</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <button className={`button ${privacyMode ? 'primary' : ''}`} onClick={() => setPrivacyMode(!privacyMode)}>
+                    <Shield size={16} /> {privacyMode ? 'Privacy On' : 'Privacy Off'}
+                  </button>
+                  <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Blurs project names and paths in the UI.</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'storage' && (
+            <div>
+              <h3 style={{ fontSize: '20px', marginBottom: '24px', color: 'var(--text-main)' }}>Storage & Paths</h3>
+              
+              <div style={{ marginBottom: '24px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                  <label style={{ color: 'var(--text-muted)' }}>Project Scan Paths</label>
+                  <button className="button primary" onClick={addPath}>
+                    <FolderOpen size={16} /> Add Path
+                  </button>
+                </div>
+                
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {scanPaths.length === 0 && (
+                    <div style={{ padding: '16px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', color: 'var(--text-muted)', textAlign: 'center' }}>
+                      No paths added. Add your Ableton or FL Studio project folders to begin scanning.
+                    </div>
+                  )}
+                  {scanPaths.map((p, idx) => (
+                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px', background: 'rgba(255,255,255,0.05)', borderRadius: '8px' }}>
+                      <span style={{ fontSize: '13px', wordBreak: 'break-all', marginRight: '16px', color: 'var(--text-main)' }}>{p}</span>
+                      <button className="action-btn" onClick={() => removePath(p)}>
+                        <Trash2 size={16} color="var(--health-red)" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'preferences' && (
+            <div>
+              <h3 style={{ fontSize: '20px', marginBottom: '24px', color: 'var(--text-main)' }}>Preferences</h3>
+              
+              <div style={{ marginBottom: '24px' }}>
+                <label style={{ display: 'block', marginBottom: '8px', color: 'var(--text-muted)' }}>Audio Player</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <input 
+                    type="checkbox" 
+                    id="autoplay"
+                    checked={dbData.autoPlayAudio !== false}
+                    onChange={(e) => {
+                      const updatedDb = { ...dbData, autoPlayAudio: e.target.checked };
+                      setDbData(updatedDb);
+                      api.saveDbData(updatedDb);
+                    }}
+                  />
+                  <label htmlFor="autoplay" style={{ fontSize: '14px', color: 'var(--text-main)' }}>Autoplay audio when selecting a file</label>
+                </div>
+              </div>
+
+              <div style={{ marginTop: '48px', paddingTop: '24px', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+                <h4 style={{ color: 'var(--health-red)', marginBottom: '16px' }}>Danger Zone</h4>
+                <button className="button" style={{ border: '1px solid var(--health-red)', color: 'var(--health-red)' }} onClick={clearCache}>
+                  <Trash2 size={16} /> Reset App Cache
+                </button>
+                <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px' }}>
+                  This will clear all saved plays, notes, hearts, and collections. It will NOT delete any actual project files on your hard drive.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+}

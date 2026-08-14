@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Search, FolderOpen, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, ToggleRight, LayoutDashboard, Palette } from 'lucide-react';
+import { Search, FolderOpen, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
 import WaveSurfer from 'wavesurfer.js';
 import { Dashboard } from './Dashboard';
+import { SettingsModal } from './Settings';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // Types
@@ -42,6 +44,8 @@ interface Collection {
 
 export interface DbData {
   projectsDir?: string;
+  scanPaths?: string[];
+  autoPlayAudio?: boolean;
   theme?: string;
   collections?: Collection[];
   artistProfile?: ArtistProfile;
@@ -70,11 +74,14 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [filterStatus, setFilterStatus] = useState('All Status');
   const [hideDone, setHideDone] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isRightSidebarOpen, setIsRightSidebarOpen] = useState(true);
+  const [isEditingNotes, setIsEditingNotes] = useState(false);
   
   // Audio Player State
   const [currentAudio, setCurrentAudio] = useState<{ path: string; name: string } | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [autoPlay, setAutoPlay] = useState(true);
+  // The autoPlay state is now derived from dbData.autoPlayAudio !== false
   const [audioTime, setAudioTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const [volume, setVolume] = useState(1);
@@ -99,9 +106,10 @@ function App() {
       document.body.className = 'theme-slate';
     }
 
-    // Scan using configured directory
-    if (loadedDbData.projectsDir) {
-      const scanResult = await api.scanProjects(loadedDbData.projectsDir);
+    // Scan using configured directories
+    const pathsToScan = loadedDbData.scanPaths || (loadedDbData.projectsDir ? [loadedDbData.projectsDir] : []);
+    if (pathsToScan.length > 0) {
+      const scanResult = await api.scanProjects(pathsToScan);
       setProjects(scanResult);
     } else {
       setProjects([]);
@@ -130,17 +138,21 @@ function App() {
       wavesurfer.current.on('timeupdate', (currentTime) => setAudioTime(currentTime));
       wavesurfer.current.on('ready', (duration) => {
         setAudioDuration(duration);
-        if (autoPlay) wavesurfer.current?.play();
       });
     }
-  }, [autoPlay]);
+  }, []);
 
   // Load audio when currentAudio changes
   useEffect(() => {
     if (wavesurfer.current && currentAudio) {
       wavesurfer.current.load(`file://${currentAudio.path}`);
+      wavesurfer.current.once('ready', () => {
+        if (dbData.autoPlayAudio !== false) {
+          wavesurfer.current?.play();
+        }
+      });
     }
-  }, [currentAudio]);
+  }, [currentAudio, dbData.autoPlayAudio]);
 
   // Handle volume changes
   useEffect(() => {
@@ -322,7 +334,7 @@ function App() {
 
   const handleProjectSelect = (project: Project) => {
     setSelectedProjectId(project.id);
-    if (autoPlay && project.wavFiles && project.wavFiles.length > 0) {
+    if (dbData.autoPlayAudio !== false && project.wavFiles && project.wavFiles.length > 0) {
       // Auto play the most recent bounce
       const latestBounce = project.wavFiles[0];
       setCurrentAudio({ path: latestBounce.path, name: latestBounce.name });
@@ -391,36 +403,11 @@ function App() {
               Hide Done
             </button>
           </div>
-
           <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-            <div className="theme-selector" style={{ position: 'relative' }}>
-              <select 
-                className="input" 
-                style={{ appearance: 'none', paddingRight: '32px', cursor: 'pointer', background: 'rgba(0,0,0,0.3)', fontSize: '13px' }}
-                value={dbData.theme || 'slate'}
-                onChange={(e) => handleSelectTheme(e.target.value)}
-              >
-                <option value="slate">Slate (Default)</option>
-                <option value="monokai">Monokai Pro</option>
-                <option value="solarized">Solarized Dark</option>
-                <option value="amoled">AMOLED Pitch</option>
-                <option value="glass">Liquid Glass</option>
-                <option value="nord">Nord</option>
-                <option value="gruvbox">Gruvbox</option>
-                <option value="tokyo">Tokyo Night</option>
-                <option value="synthwave">Synthwave '84</option>
-                <option value="catppuccin">Catppuccin</option>
-              </select>
-              <Palette size={14} style={{ position: 'absolute', right: '12px', top: '12px', pointerEvents: 'none', color: 'var(--text-muted)' }} />
-            </div>
-
-            <button className="button" onClick={() => setPrivacyMode(!privacyMode)}>
-              <EyeOff size={16} /> Privacy
+            <button className="button" onClick={() => setIsSettingsOpen(true)}>
+              <Settings size={16} /> Settings
             </button>
-            <button className="button" onClick={handleSelectDirectory} title="Change Projects Directory">
-              <FolderOpen size={16} /> {dbData.projectsDir ? 'Change Folder' : 'Set Folder'}
-            </button>
-            <button className="button primary" onClick={loadData} disabled={!dbData.projectsDir}>
+            <button className="button primary" onClick={loadData}>
               {loading ? 'Scanning...' : 'Scan Projects'}
             </button>
           </div>
@@ -591,6 +578,11 @@ function App() {
                   <div></div> {/* Notes */}
                   <div></div> {/* Heart */}
                   <div></div> {/* Eye */}
+                  <div style={{ display: 'flex', justifyContent: 'center' }}>
+                    <button className="action-btn" onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)} title="Toggle Right Sidebar" style={{ padding: 0 }}>
+                      {isRightSidebarOpen ? <PanelRightClose size={16} color="var(--text-main)" /> : <PanelRightOpen size={16} />}
+                    </button>
+                  </div>
                 </div>
                 
                 <AnimatePresence>
@@ -694,6 +686,9 @@ function App() {
                             <EyeOff size={14} style={{ opacity: dbInfo.hidden ? 1 : 0.3 }} />
                           </button>
                         </div>
+                        
+                        {/* Empty Space for the sidebar toggle alignment */}
+                        <div></div>
                       </motion.div>
                     );
                   })}
@@ -705,12 +700,17 @@ function App() {
           </div>
 
           {/* Sidebar */}
-          {selectedProjectId && selectedProject && (
+          <AnimatePresence>
+          {selectedProjectId && selectedProject && isRightSidebarOpen && (
             <motion.div 
-              initial={{ x: 300, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: 320, opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
               className="sidebar"
+              style={{ overflowX: 'hidden' }}
             >
+              <div style={{ width: 320, display: 'flex', flexDirection: 'column', height: '100%' }}>
               <div className="sidebar-header" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '24px 20px 16px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', marginBottom: '4px' }}>
                   <div className="sidebar-title" style={{ fontSize: '20px' }}>{selectedProject.name}</div>
@@ -766,19 +766,40 @@ function App() {
                 {/* Notes */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Notes</div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Notes (Markdown)</div>
                     <div style={{ display: 'flex', gap: '4px' }}>
-                      <button className="action-btn" style={{ padding: '2px' }}><div style={{width:8,height:8,borderRadius:4,background:'#fff'}}></div></button>
-                      <button className="action-btn" style={{ padding: '2px' }}><div style={{width:8,height:8,borderRadius:4,border:'1px solid #fff'}}></div></button>
+                      <button className="action-btn" style={{ padding: '4px' }} onClick={() => setIsEditingNotes(!isEditingNotes)}>
+                        {isEditingNotes ? <Check size={14} color="var(--health-green)" /> : <Edit3 size={14} />}
+                      </button>
+                      <button className="action-btn" onClick={openNotesWindow} title="Pop out notes">
+                        <LayoutPanelLeft size={14} />
+                      </button>
                     </div>
                   </div>
-                  <textarea 
-                    className="note-input" 
-                    placeholder="Super small detail but..."
-                    value={selectedDbInfo?.notes || ''}
-                    onChange={(e) => updateNotes(selectedProject.id, e.target.value)}
-                    style={{ minHeight: '120px' }}
-                  />
+                  {isEditingNotes ? (
+                    <textarea 
+                      className="note-input" 
+                      placeholder="Support markdown..."
+                      value={selectedDbInfo?.notes || ''}
+                      onChange={(e) => updateNotes(selectedProject.id, e.target.value)}
+                      style={{ minHeight: '120px' }}
+                      autoFocus
+                    />
+                  ) : (
+                    <div 
+                      className="note-input" 
+                      style={{ minHeight: '120px', cursor: 'text', overflowY: 'auto' }}
+                      onClick={() => setIsEditingNotes(true)}
+                    >
+                      {selectedDbInfo?.notes ? (
+                        <div className="markdown-body" style={{ fontSize: '13px' }}>
+                          <ReactMarkdown>{selectedDbInfo.notes}</ReactMarkdown>
+                        </div>
+                      ) : (
+                        <span style={{ color: 'var(--text-muted)' }}>Click to add markdown notes...</span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Project Files */}
@@ -810,19 +831,22 @@ function App() {
                 </button>
 
               </div>
+              </div>
             </motion.div>
           )}
+          </AnimatePresence>
         </div>
       </div>
 
-      {/* Global Bottom Player */}
-      <div className="bottom-player">
+      {/* Bottom Audio Player */}
+      <div className="bottom-player glass-panel">
         <div className="player-controls">
           <button className="action-btn" onClick={() => wavesurfer.current?.seekTo(0)}><SkipBack size={18} fill="currentColor" /></button>
           <button className="play-btn" style={{ width: 36, height: 36 }} onClick={togglePlayGlobal} disabled={!currentAudio}>
             {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" style={{ marginLeft: 3 }} />}
           </button>
           <button className="action-btn" onClick={() => { if(wavesurfer.current) wavesurfer.current.seekTo(0.99); }}><SkipForward size={18} fill="currentColor" /></button>
+          <button className="action-btn" style={{ marginLeft: '12px' }} onClick={() => setIsSettingsOpen(true)}><Settings size={18} /></button>
         </div>
 
         <div className="player-info">
@@ -844,15 +868,22 @@ function App() {
             onChange={(e) => setVolume(parseFloat(e.target.value))}
             style={{ width: '60px', accentColor: 'var(--accent)' }}
           />
-          <button 
-            className={`button ${autoPlay ? 'primary' : ''}`} 
-            style={{ padding: '6px 12px', fontSize: '11px', display: 'flex', gap: '6px', opacity: autoPlay ? 1 : 0.5 }}
-            onClick={() => setAutoPlay(!autoPlay)}
-          >
-            <ToggleRight size={14} /> Auto
-          </button>
         </div>
       </div>
+
+      <AnimatePresence>
+        {isSettingsOpen && (
+          <SettingsModal 
+            dbData={dbData}
+            setDbData={setDbData}
+            onClose={() => setIsSettingsOpen(false)}
+            api={api}
+            handleSelectTheme={handleSelectTheme}
+            privacyMode={privacyMode}
+            setPrivacyMode={setPrivacyMode}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
