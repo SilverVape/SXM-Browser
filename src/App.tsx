@@ -14,6 +14,7 @@ interface Project {
 }
 
 interface DbData {
+  projectsDir?: string;
   projects: Record<string, {
     notes: string;
     heart: boolean;
@@ -37,12 +38,28 @@ function App() {
     setLoading(true);
     // Load DB
     const db = await api.getDbData();
-    setDbData(db || { projects: {} });
+    const loadedDbData = db || { projects: {} };
+    setDbData(loadedDbData);
 
-    // Mock directory scan (in real use, we'd have a directory picker)
-    const scanResult = await api.scanProjects('/Users/saksham/.gemini/antigravity-ide/scratch/kshmr-browser/mock-projects');
-    setProjects(scanResult);
+    // Scan using configured directory
+    if (loadedDbData.projectsDir) {
+      const scanResult = await api.scanProjects(loadedDbData.projectsDir);
+      setProjects(scanResult);
+    } else {
+      setProjects([]);
+    }
     setLoading(false);
+  };
+
+  const handleSelectDirectory = async () => {
+    if (!api) return;
+    const dir = await api.selectDirectory();
+    if (dir) {
+      const newData = { ...dbData, projectsDir: dir };
+      saveDb(newData);
+      await api.updateWatcher(dir);
+      loadData();
+    }
   };
 
   useEffect(() => {
@@ -142,7 +159,10 @@ function App() {
             <button className="button" onClick={() => setPrivacyMode(!privacyMode)}>
               <EyeOff size={16} /> Privacy
             </button>
-            <button className="button primary" onClick={loadData}>
+            <button className="button" onClick={handleSelectDirectory} title="Change Projects Directory">
+              <FolderOpen size={16} /> {dbData.projectsDir ? 'Change Folder' : 'Set Folder'}
+            </button>
+            <button className="button primary" onClick={loadData} disabled={!dbData.projectsDir}>
               {loading ? 'Scanning...' : 'Scan Projects'}
             </button>
           </div>
@@ -153,8 +173,17 @@ function App() {
             {projects.length === 0 && !loading ? (
               <div className="empty-state">
                 <FolderOpen className="empty-icon" />
-                <h3>No Projects Found</h3>
-                <p>Click "Scan Projects" to find your Ableton sets.</p>
+                <h3>{dbData.projectsDir ? 'No Projects Found' : 'No Folder Selected'}</h3>
+                <p>
+                  {dbData.projectsDir 
+                    ? 'No Ableton sets were found in the selected folder.' 
+                    : 'Click "Set Folder" to select your master Ableton projects directory.'}
+                </p>
+                {!dbData.projectsDir && (
+                  <button className="button primary" style={{ marginTop: '16px' }} onClick={handleSelectDirectory}>
+                    Select Projects Folder
+                  </button>
+                )}
               </div>
             ) : (
               <div className="project-list">

@@ -7,4 +7,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   scanProjects: (dirPath) => ipcRenderer.invoke('scan-projects', dirPath),
   getDbData: () => ipcRenderer.invoke('get-db-data'),
   saveDbData: (data) => ipcRenderer.invoke('save-db-data', data),
+  selectDirectory: () => ipcRenderer.invoke('select-directory'),
+  updateWatcher: (dir) => ipcRenderer.invoke('update-watcher', dir),
 });

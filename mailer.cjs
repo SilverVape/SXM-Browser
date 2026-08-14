@@ -21,7 +21,14 @@ if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
   });
 }
 
+let currentWatcher = null;
+
 function startWatcher(dirToWatch) {
+  if (currentWatcher) {
+    currentWatcher.close();
+    currentWatcher = null;
+  }
+
   if (!dirToWatch || !fs.existsSync(dirToWatch)) {
     console.log('Skipping watcher, invalid directory:', dirToWatch);
     return;
@@ -67,6 +74,7 @@ function startWatcher(dirToWatch) {
     }
   });
 
+  currentWatcher = watcher;
   return watcher;
 }
 

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const chokidar = require('chokidar');
@@ -93,8 +93,14 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   
-  // Start watcher on the mock projects directory for now (in real usage, user sets this path)
-  startWatcher('/Users/saksham/.gemini/antigravity-ide/scratch/kshmr-browser/mock-projects');
+  // Start watcher using saved db path if available
+  const dbPath = path.join(app.getPath('userData'), 'kshmr-db.json');
+  if (fs.existsSync(dbPath)) {
+    const data = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+    if (data.projectsDir) {
+      startWatcher(data.projectsDir);
+    }
+  }
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -116,6 +122,18 @@ ipcMain.handle('open-in-finder', (event, filePath) => {
 
 ipcMain.handle('launch-ableton', (event, filePath) => {
   shell.openPath(filePath);
+});
+
+ipcMain.handle('select-directory', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openDirectory']
+  });
+  return result.canceled ? null : result.filePaths[0];
+});
+
+ipcMain.handle('update-watcher', async (event, dirPath) => {
+  startWatcher(dirPath);
+  return true;
 });
 
 const { findProjects } = require('./scanner.cjs');
