@@ -12,9 +12,10 @@ function findProjects(dir, projects = []) {
   try {
     const files = fs.readdirSync(dir);
     
-    // Check if current directory is an Ableton Project by looking for an .als file
+    // Check if current directory is an Ableton or FL Studio Project
     let hasAls = false;
-    let alsFile = null;
+    let hasFlp = false;
+    let projFile = null;
     let backupCount = 0;
     let lastModified = 0;
     
@@ -26,23 +27,30 @@ function findProjects(dir, projects = []) {
         if (file === 'Backup') {
           // Count backups
           const backupFiles = fs.readdirSync(fullPath);
-          backupCount = backupFiles.filter(f => f.endsWith('.als')).length;
+          backupCount = backupFiles.filter(f => f.endsWith('.als') || f.endsWith('.flp')).length;
         } else if (file !== 'node_modules' && file !== '.git') {
           findProjects(fullPath, projects);
         }
       } else if (file.endsWith('.als')) {
         hasAls = true;
-        alsFile = fullPath;
+        projFile = fullPath;
+        if (stat.mtimeMs > lastModified) {
+          lastModified = stat.mtimeMs;
+        }
+      } else if (file.endsWith('.flp')) {
+        hasFlp = true;
+        projFile = fullPath;
         if (stat.mtimeMs > lastModified) {
           lastModified = stat.mtimeMs;
         }
       }
     }
     
-    if (hasAls && alsFile) {
+    if ((hasAls || hasFlp) && projFile) {
       // It's a project
       const name = path.basename(dir);
-      const bpm = extractBPM(alsFile);
+      const type = hasAls ? 'ableton' : 'fl-studio';
+      const bpm = hasAls ? extractBPM(projFile) : null; // Parsing FLP binary is complex, skip for now
       
       // Look for a bounces/exports folder or wav files
       const wavFiles = findWavFiles(dir);
@@ -51,6 +59,7 @@ function findProjects(dir, projects = []) {
         id: dir,
         name: name,
         path: dir,
+        type: type,
         lastModified: lastModified,
         backupCount: backupCount,
         bpm: bpm,

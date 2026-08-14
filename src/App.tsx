@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, FolderOpen, Play, Heart, FileAudio, ExternalLink, EyeOff, LayoutPanelLeft } from 'lucide-react';
+import { Search, FolderOpen, Play, Heart, FileAudio, ExternalLink, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // Types
@@ -7,14 +7,23 @@ interface Project {
   id: string;
   name: string;
   path: string;
+  type: 'ableton' | 'fl-studio';
   lastModified: number;
   backupCount: number;
   bpm: number | null;
   wavFiles: { name: string; path: string; created: number }[];
 }
 
+interface Collection {
+  id: string;
+  name: string;
+  type: 'ep' | 'album' | 'playlist';
+  projects: string[];
+}
+
 interface DbData {
   projectsDir?: string;
+  collections?: Collection[];
   projects: Record<string, {
     notes: string;
     heart: boolean;
@@ -27,6 +36,10 @@ function App() {
   const [dbData, setDbData] = useState<DbData>({ projects: {} });
   const [search, setSearch] = useState('');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
+  const [showNewCollection, setShowNewCollection] = useState(false);
+  const [newCollectionName, setNewCollectionName] = useState('');
+  const [newCollectionType, setNewCollectionType] = useState<'ep' | 'album' | 'playlist'>('ep');
   const [privacyMode, setPrivacyMode] = useState(false);
   const [loading, setLoading] = useState(false);
   
@@ -96,6 +109,40 @@ function App() {
     saveDb(newData);
   };
 
+  const createCollection = () => {
+    if (!newCollectionName.trim()) return;
+    const newCollection: Collection = {
+      id: Date.now().toString(),
+      name: newCollectionName.trim(),
+      type: newCollectionType,
+      projects: []
+    };
+    const newData = {
+      ...dbData,
+      collections: [...(dbData.collections || []), newCollection]
+    };
+    saveDb(newData);
+    setNewCollectionName('');
+    setShowNewCollection(false);
+  };
+
+  const toggleProjectInCollection = (projectId: string, collectionId: string) => {
+    if (collectionId === '') return;
+    const collections = [...(dbData.collections || [])];
+    const colIndex = collections.findIndex(c => c.id === collectionId);
+    if (colIndex === -1) return;
+    
+    const col = { ...collections[colIndex] };
+    if (col.projects.includes(projectId)) {
+      col.projects = col.projects.filter(id => id !== projectId);
+    } else {
+      col.projects = [...col.projects, projectId];
+    }
+    
+    collections[colIndex] = col;
+    saveDb({ ...dbData, collections });
+  };
+
   const openInFinder = (e: React.MouseEvent, path: string) => {
     e.stopPropagation();
     if (api) api.openInFinder(path);
@@ -124,9 +171,17 @@ function App() {
   const selectedProject = projects.find(p => p.id === selectedProjectId);
   const selectedDbInfo = selectedProjectId ? dbData.projects[selectedProjectId] : null;
 
-  const filteredProjects = projects.filter(p => 
-    p.name.toLowerCase().includes(search.toLowerCase())
-  ).sort((a, b) => {
+  const filteredProjects = projects.filter(p => {
+    const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase());
+    if (!matchesSearch) return false;
+    
+    if (selectedCollectionId !== 'all') {
+      const col = (dbData.collections || []).find(c => c.id === selectedCollectionId);
+      if (!col || !col.projects.includes(p.id)) return false;
+    }
+    
+    return true;
+  }).sort((a, b) => {
     // Sort hearts first
     const aHeart = dbData.projects[a.id]?.heart ? 1 : 0;
     const bHeart = dbData.projects[b.id]?.heart ? 1 : 0;
@@ -169,6 +224,64 @@ function App() {
         </div>
 
         <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+          {/* Left Navigation Sidebar */}
+          <div className="left-sidebar">
+            <div 
+              className={`collection-item ${selectedCollectionId === 'all' ? 'active' : ''}`}
+              onClick={() => setSelectedCollectionId('all')}
+            >
+              <Library size={18} />
+              <span>All Projects</span>
+            </div>
+
+            <div style={{ marginTop: '16px' }}>
+              <div className="collection-header">
+                <span>Collections</span>
+                <button className="action-btn" onClick={() => setShowNewCollection(!showNewCollection)}>
+                  <Plus size={14} />
+                </button>
+              </div>
+
+              {showNewCollection && (
+                <div style={{ background: 'rgba(0,0,0,0.2)', padding: '12px', borderRadius: '8px', marginBottom: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <input 
+                    className="input" 
+                    style={{ padding: '6px', fontSize: '12px' }} 
+                    placeholder="Collection Name" 
+                    value={newCollectionName}
+                    onChange={e => setNewCollectionName(e.target.value)}
+                    autoFocus
+                  />
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <select 
+                      className="collection-select" 
+                      style={{ flex: 1 }}
+                      value={newCollectionType}
+                      onChange={e => setNewCollectionType(e.target.value as any)}
+                    >
+                      <option value="ep">EP</option>
+                      <option value="album">Album</option>
+                      <option value="playlist">Playlist</option>
+                    </select>
+                    <button className="button primary" style={{ padding: '4px 8px', fontSize: '12px' }} onClick={createCollection}>Add</button>
+                  </div>
+                </div>
+              )}
+
+              {(dbData.collections || []).map(col => (
+                <div 
+                  key={col.id} 
+                  className={`collection-item ${selectedCollectionId === col.id ? 'active' : ''}`}
+                  onClick={() => setSelectedCollectionId(col.id)}
+                >
+                  {col.type === 'ep' ? <Disc size={16} /> : col.type === 'album' ? <Library size={16} /> : <ListMusic size={16} />}
+                  <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{col.name}</span>
+                  <span className="collection-badge">{col.projects.length}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="main-content">
             {projects.length === 0 && !loading ? (
               <div className="empty-state">
@@ -176,8 +289,8 @@ function App() {
                 <h3>{dbData.projectsDir ? 'No Projects Found' : 'No Folder Selected'}</h3>
                 <p>
                   {dbData.projectsDir 
-                    ? 'No Ableton sets were found in the selected folder.' 
-                    : 'Click "Set Folder" to select your master Ableton projects directory.'}
+                    ? 'No Ableton or FL Studio sets were found in the selected folder.' 
+                    : 'Click "Set Folder" to select your master projects directory.'}
                 </p>
                 {!dbData.projectsDir && (
                   <button className="button primary" style={{ marginTop: '16px' }} onClick={handleSelectDirectory}>
@@ -201,6 +314,9 @@ function App() {
                       <div className="project-info">
                         <div className="project-title">
                           <span className={privacyMode ? 'privacy-blur' : ''}>{project.name}</span>
+                          <span className="badge" style={{ background: project.type === 'fl-studio' ? 'rgba(255, 100, 0, 0.2)' : 'rgba(255, 255, 255, 0.05)', color: project.type === 'fl-studio' ? '#ff8c00' : 'var(--text-muted)' }}>
+                            {project.type === 'fl-studio' ? 'FL Studio' : 'Ableton'}
+                          </span>
                           {project.wavFiles && project.wavFiles.length > 0 && (
                             <FileAudio size={14} color="var(--accent)" />
                           )}
@@ -225,13 +341,28 @@ function App() {
                       </div>
                       
                       <div className="project-actions">
+                        {(dbData.collections || []).length > 0 && (
+                          <select 
+                            className="collection-select"
+                            style={{ opacity: 0.8 }}
+                            onChange={(e) => toggleProjectInCollection(project.id, e.target.value)}
+                            value=""
+                          >
+                            <option value="" disabled>Add to...</option>
+                            {(dbData.collections || []).map(col => (
+                              <option key={col.id} value={col.id}>
+                                {col.projects.includes(project.id) ? '✓ ' : ''}{col.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                         <button 
                           className={`action-btn heart ${dbData.projects[project.id]?.heart ? 'active' : ''}`} 
                           onClick={(e) => toggleHeart(e, project.id)}
                         >
                           <Heart size={18} fill={dbData.projects[project.id]?.heart ? 'currentColor' : 'none'} />
                         </button>
-                        <button className="action-btn" onClick={(e) => launchAbleton(e, project.path)} title="Launch Ableton">
+                        <button className="action-btn" onClick={(e) => launchAbleton(e, project.path)} title="Launch Project">
                           <Play size={18} />
                         </button>
                         <button className="action-btn" onClick={(e) => openInFinder(e, project.path)} title="Open in Finder">

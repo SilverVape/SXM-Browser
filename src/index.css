@@ -306,7 +306,89 @@ h1, h2, h3, h4, h5, h6 {
   color: #ffcc00;
 }
 
-/* Sidebar Notes */
+/* Left Sidebar (Collections) */
+.left-sidebar {
+  width: 250px;
+  border-right: 1px solid var(--panel-border);
+  display: flex;
+  flex-direction: column;
+  background: rgba(21, 24, 30, 0.4);
+  padding: 16px;
+  gap: 16px;
+  overflow-y: auto;
+}
+
+.collection-header {
+  font-family: 'Outfit', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.collection-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.2s;
+  border: 1px solid transparent;
+}
+
+.collection-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-main);
+}
+
+.collection-item.active {
+  background: var(--accent-glow);
+  color: var(--accent);
+  border-color: rgba(0, 229, 255, 0.2);
+}
+
+.collection-badge {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  margin-left: auto;
+}
+
+/* Custom Select */
+.collection-select {
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--glass-border);
+  color: var(--text-muted);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+}
+
+.collection-select:hover {
+  border-color: var(--accent);
+  color: var(--text-main);
+}
+
+.collection-select option {
+  background: var(--panel-bg);
+  color: var(--text-main);
+}
+
+/* Sidebar Notes (Right Sidebar) */
 .sidebar {
   width: 350px;
   border-left: 1px solid var(--panel-border);
