@@ -346,6 +346,7 @@ function App() {
 
   const handleProjectSelect = (project: Project) => {
     setSelectedProjectId(project.id);
+    setIsRightSidebarOpen(true);
     if (dbData.autoPlayAudio !== false && project.wavFiles && project.wavFiles.length > 0) {
       // Auto play the most recent bounce
       const latestBounce = project.wavFiles[0];
@@ -423,6 +424,10 @@ function App() {
             </button>
             <button className="button primary" onClick={loadData}>
               {loading ? 'Scanning...' : 'Scan Projects'}
+            </button>
+            <div style={{ width: '1px', height: '24px', background: 'var(--border-color)' }}></div>
+            <button aria-label="Toggle Sidebar" className="action-btn" onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)} title="Toggle Right Sidebar">
+              {isRightSidebarOpen ? <PanelRightClose size={18} color="var(--accent)" /> : <PanelRightOpen size={18} />}
             </button>
           </div>
         </div>
@@ -610,9 +615,6 @@ function App() {
                   <div></div> {/* Heart */}
                   <div></div> {/* Eye */}
                   <div style={{ display: 'flex', justifyContent: 'center' }}>
-                    <button aria-label="Toggle Sidebar" className="action-btn" onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)} title="Toggle Right Sidebar" style={{ padding: 0 }}>
-                      {isRightSidebarOpen ? <PanelRightClose size={16} color="var(--text-main)" /> : <PanelRightOpen size={16} />}
-                    </button>
                   </div>
                 </div>
                 
