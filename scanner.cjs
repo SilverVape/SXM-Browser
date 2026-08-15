@@ -60,6 +60,19 @@ function findProjects(dir, rootDir = dir, projects = []) {
     
     if ((hasAls || hasFlp) && projFile) {
       // It's a project
+      let projectId = dir;
+      const idFilePath = path.join(dir, '.kshmr-id');
+      try {
+        if (fs.existsSync(idFilePath)) {
+          projectId = fs.readFileSync(idFilePath, 'utf8').trim();
+        } else {
+          // Initialize with current dir to preserve backward compatibility in dbData.json
+          fs.writeFileSync(idFilePath, projectId, 'utf8');
+        }
+      } catch (e) {
+        console.error('Could not read/write .kshmr-id in', dir, e);
+      }
+
       const name = path.basename(dir);
       const type = hasAls ? 'ableton' : 'fl-studio';
       const bpm = hasAls ? extractBPM(projFile) : null;
@@ -78,7 +91,7 @@ function findProjects(dir, rootDir = dir, projects = []) {
       }
 
       projects.push({
-        id: dir,
+        id: projectId,
         name: name,
         folder: topFolder,
         path: dir,

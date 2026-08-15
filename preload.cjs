@@ -10,4 +10,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   selectDirectory: () => ipcRenderer.invoke('select-directory'),
   selectImageFile: () => ipcRenderer.invoke('select-image-file'),
   updateWatcher: (dir) => ipcRenderer.invoke('update-watcher', dir),
+  onProjectsChanged: (callback) => {
+    ipcRenderer.on('projects-changed', callback);
+    return () => {
+      ipcRenderer.removeListener('projects-changed', callback);
+    };
+  }
 });

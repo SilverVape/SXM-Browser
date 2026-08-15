@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Search, FolderOpen, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check } from 'lucide-react';
+import { Search, FolderOpen, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import WaveSurfer from 'wavesurfer.js';
 import { Dashboard } from './Dashboard';
 import { SettingsModal } from './Settings';
+import { ProjectGraph } from './components/ProjectGraph';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // Types
@@ -116,6 +117,17 @@ function App() {
     }
     setLoading(false);
   };
+
+  useEffect(() => {
+    loadData();
+    
+    if (api && api.onProjectsChanged) {
+      const unsubscribe = api.onProjectsChanged(() => {
+        loadData();
+      });
+      return unsubscribe;
+    }
+  }, []);
 
   // Initialize WaveSurfer
   useEffect(() => {
@@ -433,6 +445,15 @@ function App() {
               <span>All Projects</span>
             </div>
 
+            <div 
+              className={`collection-item ${selectedCollectionId === 'mindmap' ? 'active' : ''}`}
+              onClick={() => setSelectedCollectionId('mindmap')}
+              style={{ marginTop: '8px' }}
+            >
+              <Network size={18} />
+              <span>Mind Map</span>
+            </div>
+
             <div style={{ marginTop: '16px' }}>
               <div className="collection-header">
                 <span>Collections</span>
@@ -564,6 +585,14 @@ function App() {
                       </button>
                     )}
                   </div>
+                ) : selectedCollectionId === 'mindmap' ? (
+                  <ProjectGraph 
+                    projects={projects} 
+                    onProjectClick={(project) => {
+                      setSelectedProjectId(project.id);
+                      setIsRightSidebarOpen(true);
+                    }} 
+                  />
                 ) : (
                   <div className="project-list">
                 <div className="table-header">

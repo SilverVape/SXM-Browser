@@ -11,6 +11,7 @@ dotenv.config();
 
 let mainWindow;
 let notesWindow;
+let projectWatcher = null;
 
 const isDev = !app.isPackaged && process.env.NODE_ENV !== 'production';
 
@@ -99,10 +100,10 @@ app.whenReady().then(() => {
   const dbPath = path.join(app.getPath('userData'), 'kshmr-db.json');
   if (fs.existsSync(dbPath)) {
     const data = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
-    if (data.scanPaths && data.scanPaths.length > 0) {
-      startWatcher(data.scanPaths);
-    } else if (data.projectsDir) {
-      startWatcher([data.projectsDir]);
+    const paths = data.scanPaths && data.scanPaths.length > 0 ? data.scanPaths : (data.projectsDir ? [data.projectsDir] : []);
+    if (paths.length > 0) {
+      startWatcher(paths);
+      setupProjectWatcher(paths);
     }
   }
 
@@ -116,6 +117,33 @@ app.on('window-all-closed', function () {
 });
 
 // IPC Handlers
+function setupProjectWatcher(paths) {
+  if (projectWatcher) {
+    projectWatcher.close();
+    projectWatcher = null;
+  }
+  if (!paths || paths.length === 0) return;
+
+  projectWatcher = chokidar.watch(paths, {
+    depth: 3,
+    ignoreInitial: true,
+    ignored: /(^|[\/\\])\../,
+  });
+
+  let timeout;
+  const triggerRefresh = () => {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => {
+      if (mainWindow) {
+        mainWindow.webContents.send('projects-changed');
+      }
+    }, 1000);
+  };
+
+  projectWatcher.on('addDir', triggerRefresh);
+  projectWatcher.on('unlinkDir', triggerRefresh);
+}
+
 ipcMain.handle('open-notes-window', () => {
   createNotesWindow();
 });
@@ -146,7 +174,9 @@ ipcMain.handle('select-image-file', async () => {
 });
 
 ipcMain.handle('update-watcher', async (event, dirPath) => {
-  startWatcher(dirPath);
+  const paths = Array.isArray(dirPath) ? dirPath : [dirPath];
+  startWatcher(paths);
+  setupProjectWatcher(paths);
   return true;
 });
 
