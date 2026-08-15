@@ -4,8 +4,10 @@ const path = require('path');
 const zlib = require('zlib');
 const util = require('util');
 const { XMLParser } = require('fast-xml-parser');
+const { execFile } = require('child_process');
 
 const gunzip = util.promisify(zlib.gunzip);
+const execFileAsync = util.promisify(execFile);
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -87,6 +89,13 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
           bpm = await extractBPM(projFile);
           bpmCache[projectId] = { mtime: lastModified, bpm };
         }
+      } else if (hasFlp) {
+        if (bpmCache[projectId] && bpmCache[projectId].mtime === lastModified && bpmCache[projectId].bpm) {
+          bpm = bpmCache[projectId].bpm;
+        } else {
+          bpm = await extractFLPBPM(projFile);
+          bpmCache[projectId] = { mtime: lastModified, bpm };
+        }
       }
       
       // Look for audio files (.wav, .mp3, .flac) up to 2 levels deep
@@ -139,6 +148,23 @@ async function extractBPM(alsPath) {
     }
   } catch (e) {
     console.error('Error parsing ALS for BPM', e);
+  }
+  return null;
+}
+
+async function extractFLPBPM(flpPath) {
+  try {
+    const pythonPath = process.platform === 'win32' ? 'python' : 'python3';
+    // If the app is packaged, __dirname might point inside app.asar. We may need to ensure flp_parser.py is accessible.
+    // However, during dev this works fine.
+    const scriptPath = path.join(__dirname, 'flp_parser.py');
+    const { stdout } = await execFileAsync(pythonPath, [scriptPath, flpPath]);
+    const result = JSON.parse(stdout.trim());
+    if (result.bpm) {
+      return parseFloat(result.bpm);
+    }
+  } catch (e) {
+    console.error('Error parsing FLP for BPM', e);
   }
   return null;
 }
