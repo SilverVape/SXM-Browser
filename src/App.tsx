@@ -385,10 +385,12 @@ function App() {
             <Search size={18} />
             <input 
               type="text" 
-              className="input" 
-              style={{ background: 'transparent', border: 'none' }}
+              aria-label="Search projects"
               placeholder="Search projects..." 
+              className="input"
+              style={{ background: 'transparent', border: 'none' }}
               value={search}
+              spellCheck={false}
               onChange={e => setSearch(e.target.value)}
             />
           </div>
@@ -457,7 +459,7 @@ function App() {
             <div style={{ marginTop: '16px' }}>
               <div className="collection-header">
                 <span>Collections</span>
-                <button className="action-btn" onClick={() => setShowNewCollection(!showNewCollection)}>
+                <button aria-label="New Collection" className="action-btn" onClick={() => setShowNewCollection(!showNewCollection)}>
                   <Plus size={14} />
                 </button>
               </div>
@@ -608,7 +610,7 @@ function App() {
                   <div></div> {/* Heart */}
                   <div></div> {/* Eye */}
                   <div style={{ display: 'flex', justifyContent: 'center' }}>
-                    <button className="action-btn" onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)} title="Toggle Right Sidebar" style={{ padding: 0 }}>
+                    <button aria-label="Toggle Sidebar" className="action-btn" onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)} title="Toggle Right Sidebar" style={{ padding: 0 }}>
                       {isRightSidebarOpen ? <PanelRightClose size={16} color="var(--text-main)" /> : <PanelRightOpen size={16} />}
                     </button>
                   </div>
@@ -637,17 +639,17 @@ function App() {
                         <div className="color-tag" style={{ background: dbInfo.colorTag || '#444' }}></div>
                         
                         {/* Name */}
-                        <div className="project-info">
-                          <div className={`project-title ${dbInfo.hidden || privacyMode ? 'privacy-blur' : ''}`}>
+                        <div className="project-info" style={{ minWidth: 0 }}>
+                          <div className={`project-title ${dbInfo.hidden || privacyMode ? 'privacy-blur' : ''}`} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {project.name}
                           </div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                          <div style={{ fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {project.folder}
                           </div>
                         </div>
 
                         {/* BPM */}
-                        <div className="table-cell" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                        <div className="table-cell" style={{ textAlign: 'center', fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted)' }}>
                           {project.bpm || '-'}
                         </div>
 
@@ -678,7 +680,7 @@ function App() {
 
                         {/* Folder */}
                         <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          <button className="action-btn" onClick={(e) => openInFinder(e, project.path)}>
+                          <button aria-label="Open in Finder" className="action-btn" onClick={(e) => openInFinder(e, project.path)}>
                             <FolderOpen size={14} />
                           </button>
                         </div>
@@ -690,28 +692,28 @@ function App() {
 
                         {/* Status */}
                         <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          <div className={`status-badge ${statusClass}`} onClick={(e) => { e.stopPropagation(); toggleStatus(project.id); }}>
+                          <button aria-label="Toggle Status" className={`status-badge ${statusClass}`} onClick={(e) => { e.stopPropagation(); toggleStatus(project.id); }}>
                             {dbInfo.status || '-'}
-                          </div>
+                          </button>
                         </div>
 
                         {/* Notes */}
                         <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          <button className="action-btn" title={dbInfo.notes ? "Has Notes" : "No Notes"}>
+                          <button aria-label="Notes" className="action-btn" title={dbInfo.notes ? "Has Notes" : "No Notes"}>
                             <LayoutPanelLeft size={14} style={{ opacity: dbInfo.notes ? 1 : 0.3 }} />
                           </button>
                         </div>
 
                         {/* Heart */}
                         <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          <button className="action-btn" onClick={(e) => toggleHeart(e, project.id)}>
+                          <button aria-label="Toggle Favorite" className="action-btn" onClick={(e) => toggleHeart(e, project.id)}>
                             <Heart size={14} fill={dbInfo.heart ? '#ff3366' : 'none'} color={dbInfo.heart ? '#ff3366' : 'var(--text-muted)'} />
                           </button>
                         </div>
 
                         {/* Hide */}
                         <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          <button className="action-btn" onClick={(e) => { e.stopPropagation(); toggleHidden(project.id); }}>
+                          <button aria-label="Toggle Visibility" className="action-btn" onClick={(e) => { e.stopPropagation(); toggleHidden(project.id); }}>
                             <EyeOff size={14} style={{ opacity: dbInfo.hidden ? 1 : 0.3 }} />
                           </button>
                         </div>
@@ -743,7 +745,7 @@ function App() {
               <div className="sidebar-header" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '24px 20px 16px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', marginBottom: '4px' }}>
                   <div className="sidebar-title" style={{ fontSize: '20px' }}>{selectedProject.name}</div>
-                  <button className="action-btn" onClick={openNotesWindow} title="Pop out notes">
+                  <button aria-label="Open Notes Window" className="action-btn" onClick={openNotesWindow} title="Pop out notes">
                     <LayoutPanelLeft size={16} />
                   </button>
                 </div>
@@ -797,10 +799,10 @@ function App() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Notes (Markdown)</div>
                     <div style={{ display: 'flex', gap: '4px' }}>
-                      <button className="action-btn" style={{ padding: '4px' }} onClick={() => setIsEditingNotes(!isEditingNotes)}>
+                      <button aria-label="Edit Notes" className="action-btn" style={{ padding: '4px' }} onClick={() => setIsEditingNotes(!isEditingNotes)}>
                         {isEditingNotes ? <Check size={14} color="var(--health-green)" /> : <Edit3 size={14} />}
                       </button>
-                      <button className="action-btn" onClick={openNotesWindow} title="Pop out notes">
+                      <button aria-label="Open Notes Window" className="action-btn" onClick={openNotesWindow} title="Pop out notes">
                         <LayoutPanelLeft size={14} />
                       </button>
                     </div>
@@ -870,12 +872,12 @@ function App() {
       {/* Bottom Audio Player */}
       <div className="bottom-player glass-panel">
         <div className="player-controls">
-          <button className="action-btn" onClick={() => wavesurfer.current?.seekTo(0)}><SkipBack size={18} fill="currentColor" /></button>
+          <button aria-label="Rewind" className="action-btn" onClick={() => wavesurfer.current?.seekTo(0)}><SkipBack size={18} fill="currentColor" /></button>
           <button className="play-btn" style={{ width: 36, height: 36 }} onClick={togglePlayGlobal} disabled={!currentAudio}>
             {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" style={{ marginLeft: 3 }} />}
           </button>
-          <button className="action-btn" onClick={() => { if(wavesurfer.current) wavesurfer.current.seekTo(0.99); }}><SkipForward size={18} fill="currentColor" /></button>
-          <button className="action-btn" style={{ marginLeft: '12px' }} onClick={() => setIsSettingsOpen(true)}><Settings size={18} /></button>
+          <button aria-label="Fast Forward" className="action-btn" onClick={() => { if(wavesurfer.current) wavesurfer.current.seekTo(0.99); }}><SkipForward size={18} fill="currentColor" /></button>
+          <button aria-label="Settings" className="action-btn" style={{ marginLeft: '12px' }} onClick={() => setIsSettingsOpen(true)}><Settings size={18} /></button>
         </div>
 
         <div className="player-info">
@@ -887,7 +889,7 @@ function App() {
         <div className="player-waveform" ref={waveformRef} style={{ background: 'transparent' }}></div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginLeft: '12px' }}>
-          <button className="action-btn" style={{ padding: 0 }} onClick={() => setVolume(volume === 0 ? 1 : 0)}>
+          <button aria-label="Toggle Mute" className="action-btn" style={{ padding: 0 }} onClick={() => setVolume(volume === 0 ? 1 : 0)}>
             {volume === 0 ? <VolumeX size={18} color="var(--text-muted)" /> : <Volume2 size={18} color="var(--text-muted)" />}
           </button>
           <input 

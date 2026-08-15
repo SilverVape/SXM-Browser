@@ -167,7 +167,7 @@ h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-body, 'Inter', sans-serif);
   font-size: 13px;
   font-weight: 500;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -204,12 +204,13 @@ h1, h2, h3, h4, h5, h6 {
   border-radius: 8px;
   font-family: var(--font-body, 'Inter', sans-serif);
   font-size: 14px;
-  outline: none;
   transition: border-color 0.2s ease;
 }
 
-.input:focus {
+.input:focus-visible {
   border-color: var(--accent);
+  outline: 2px solid rgba(0, 229, 255, 0.3);
+  outline-offset: 1px;
 }
 
 /* Topbar actions */
@@ -281,7 +282,7 @@ h1, h2, h3, h4, h5, h6 {
   align-items: center;
   padding: 8px 16px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.02);
-  transition: all 0.1s;
+  transition: background-color 0.1s;
   cursor: pointer;
   font-size: 13px;
 }
@@ -402,7 +403,7 @@ h1, h2, h3, h4, h5, h6 {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s;
+  transition: background-color 0.2s;
 }
 
 .action-btn:hover {
@@ -457,7 +458,7 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--text-muted);
   font-size: 14px;
   font-weight: 500;
-  transition: all 0.2s;
+  transition: background-color 0.2s;
   border: 1px solid transparent;
 }
 
@@ -489,7 +490,6 @@ h1, h2, h3, h4, h5, h6 {
   padding: 4px 8px;
   border-radius: 6px;
   font-size: 12px;
-  outline: none;
   cursor: pointer;
   appearance: none;
 }
@@ -562,14 +562,15 @@ h1, h2, h3, h4, h5, h6 {
   border-radius: 8px;
   font-family: var(--font-body, 'Inter', sans-serif);
   font-size: 14px;
-  outline: none;
   resize: vertical;
   min-height: 100px;
   transition: border-color 0.2s ease;
 }
 
-.note-input:focus {
+.note-input:focus-visible {
   border-color: var(--accent);
+  outline: 2px solid rgba(0, 229, 255, 0.3);
+  outline-offset: 1px;
 }
 
 .note-item {

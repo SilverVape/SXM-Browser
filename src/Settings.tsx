@@ -115,7 +115,7 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
               <div style={{ marginBottom: '24px' }}>
                 <label style={{ display: 'block', marginBottom: '8px', color: 'var(--text-muted)' }}>Privacy Mode</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <button className={`button ${privacyMode ? 'primary' : ''}`} onClick={() => setPrivacyMode(!privacyMode)}>
+                  <button aria-label="Toggle Privacy Mode" className={`button ${privacyMode ? 'primary' : ''}`} onClick={() => setPrivacyMode(!privacyMode)}>
                     <Shield size={16} /> {privacyMode ? 'Privacy On' : 'Privacy Off'}
                   </button>
                   <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Blurs project names and paths in the UI.</span>
@@ -144,8 +144,8 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
                   )}
                   {scanPaths.map((p, idx) => (
                     <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px', background: 'rgba(255,255,255,0.05)', borderRadius: '8px' }}>
-                      <span style={{ fontSize: '13px', wordBreak: 'break-all', marginRight: '16px', color: 'var(--text-main)' }}>{p}</span>
-                      <button className="action-btn" onClick={() => removePath(p)}>
+                      <div style={{ flex: 1, fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p}</div>
+                      <button aria-label={`Remove path ${p}`} className="action-btn" onClick={() => removePath(p)}>
                         <Trash2 size={16} color="var(--health-red)" />
                       </button>
                     </div>
