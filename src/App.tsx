@@ -385,7 +385,7 @@ function App() {
   return (
     <div className="app-container">
       <div className="titlebar">
-        <div className="titlebar-title">KSHMR Browser</div>
+        <div className="titlebar-title">SXM Browser</div>
       </div>
 
       <div className="content-area">

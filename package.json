@@ -14,7 +14,7 @@
   },
   "build": {
     "appId": "com.kshmr.browser",
-    "productName": "KSHMR Browser",
+    "productName": "SXM Browser",
     "directories": {
       "output": "release"
     },

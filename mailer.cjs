@@ -60,7 +60,7 @@ function startWatcher(dirsToWatch) {
         const projectName = projectNameMatch ? projectNameMatch[1] : 'Unknown Project';
         
         const mailOptions = {
-          from: `"KSHMR Browser" <${process.env.SMTP_USER}>`,
+          from: `"SXM Browser" <${process.env.SMTP_USER}>`,
           to: process.env.NOTIFICATION_EMAILS, // comma separated list
           subject: `New Bounce: ${fileName}`,
           text: `A new bounce was detected for project "${projectName}".\n\nFilename: ${fileName}\n\nListen or review in the project folder.`,

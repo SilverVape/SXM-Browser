@@ -43,8 +43,8 @@ function createNotesWindow() {
   }
 
   notesWindow = new BrowserWindow({
-    width: 400,
-    height: 500,
+    width: 800,
+    height: 600,
     alwaysOnTop: true,
     titleBarStyle: 'hiddenInset',
     webPreferences: {
@@ -85,7 +85,7 @@ function createTray() {
       { type: 'separator' },
       { label: 'Quit', click: () => app.quit() }
     ]);
-    tray.setToolTip('KSHMR Browser');
+    tray.setToolTip('SXM Browser');
     tray.setContextMenu(contextMenu);
   }
 }
@@ -186,16 +186,28 @@ const { findProjects } = require('./scanner.cjs');
 ipcMain.handle('scan-projects', async (event, dirPaths) => {
   if (!dirPaths) return [];
   
+  const cachePath = path.join(app.getPath('userData'), 'bpm-cache.json');
+  let bpmCache = {};
+  if (fs.existsSync(cachePath)) {
+    try {
+      bpmCache = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+    } catch(e) {}
+  }
+
   const pathsToScan = Array.isArray(dirPaths) ? dirPaths : [dirPaths];
   let allProjects = [];
   
   for (const dirPath of pathsToScan) {
     if (fs.existsSync(dirPath)) {
-      const projects = findProjects(dirPath);
+      const projects = await findProjects(dirPath, dirPath, [], bpmCache);
       allProjects = allProjects.concat(projects);
     }
   }
   
+  try {
+    fs.writeFileSync(cachePath, JSON.stringify(bpmCache), 'utf8');
+  } catch(e) {}
+
   return allProjects;
 });
 

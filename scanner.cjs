@@ -1,16 +1,20 @@
 const fs = require('fs');
+const fsPromises = require('fs').promises;
 const path = require('path');
 const zlib = require('zlib');
+const util = require('util');
 const { XMLParser } = require('fast-xml-parser');
+
+const gunzip = util.promisify(zlib.gunzip);
 
 const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: '@_',
 });
 
-function findProjects(dir, rootDir = dir, projects = []) {
+async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
   try {
-    const files = fs.readdirSync(dir);
+    const files = await fsPromises.readdir(dir);
     
     let hasAls = false;
     let hasFlp = false;
@@ -21,16 +25,16 @@ function findProjects(dir, rootDir = dir, projects = []) {
     
     for (const file of files) {
       const fullPath = path.join(dir, file);
-      const stat = fs.statSync(fullPath);
+      const stat = await fsPromises.stat(fullPath);
       
       if (stat.isDirectory()) {
         if (file === 'Backup') {
           // Count backups and add them to projectFiles
-          const backupFiles = fs.readdirSync(fullPath);
+          const backupFiles = await fsPromises.readdir(fullPath);
           for (const bf of backupFiles) {
             if (bf.endsWith('.als') || bf.endsWith('.flp')) {
               backupCount++;
-              const bs = fs.statSync(path.join(fullPath, bf));
+              const bs = await fsPromises.stat(path.join(fullPath, bf));
               projectFiles.push({
                 name: bf,
                 path: path.join(fullPath, bf),
@@ -39,7 +43,7 @@ function findProjects(dir, rootDir = dir, projects = []) {
             }
           }
         } else if (file !== 'node_modules' && file !== '.git') {
-          findProjects(fullPath, rootDir, projects);
+          await findProjects(fullPath, rootDir, projects, bpmCache);
         }
       } else if (file.endsWith('.als') || file.endsWith('.flp')) {
         if (file.endsWith('.als')) hasAls = true;
@@ -66,7 +70,6 @@ function findProjects(dir, rootDir = dir, projects = []) {
         if (fs.existsSync(idFilePath)) {
           projectId = fs.readFileSync(idFilePath, 'utf8').trim();
         } else {
-          // Initialize with current dir to preserve backward compatibility in dbData.json
           fs.writeFileSync(idFilePath, projectId, 'utf8');
         }
       } catch (e) {
@@ -75,10 +78,19 @@ function findProjects(dir, rootDir = dir, projects = []) {
 
       const name = path.basename(dir);
       const type = hasAls ? 'ableton' : 'fl-studio';
-      const bpm = hasAls ? extractBPM(projFile) : null;
+      
+      let bpm = null;
+      if (hasAls) {
+        if (bpmCache[projectId] && bpmCache[projectId].mtime === lastModified && bpmCache[projectId].bpm) {
+          bpm = bpmCache[projectId].bpm;
+        } else {
+          bpm = await extractBPM(projFile);
+          bpmCache[projectId] = { mtime: lastModified, bpm };
+        }
+      }
       
       // Look for audio files (.wav, .mp3, .flac) up to 2 levels deep
-      const wavFiles = findAudioFiles(dir);
+      const wavFiles = await findAudioFiles(dir);
 
       // Sort project files by last modified descending
       projectFiles.sort((a, b) => b.modified - a.modified);
@@ -109,11 +121,11 @@ function findProjects(dir, rootDir = dir, projects = []) {
   return projects;
 }
 
-function extractBPM(alsPath) {
+async function extractBPM(alsPath) {
   try {
-    const buffer = fs.readFileSync(alsPath);
+    const buffer = await fsPromises.readFile(alsPath);
     // Ableton files are gzipped XML
-    const unzipped = zlib.gunzipSync(buffer);
+    const unzipped = await gunzip(buffer);
     const xmlData = unzipped.toString('utf8');
     const result = parser.parse(xmlData);
     
@@ -131,11 +143,11 @@ function extractBPM(alsPath) {
   return null;
 }
 
-function findAudioFiles(dir, depth = 0, maxDepth = 2) {
+async function findAudioFiles(dir, depth = 0, maxDepth = 2) {
   let audio = [];
   if (depth > maxDepth) return audio;
   try {
-    const files = fs.readdirSync(dir);
+    const files = await fsPromises.readdir(dir);
     for (const file of files) {
       if (file === 'node_modules' || file === '.git' || file === 'Backup') continue;
       
@@ -143,7 +155,7 @@ function findAudioFiles(dir, depth = 0, maxDepth = 2) {
       if (lowerFile === 'audio' || lowerFile === 'recorded' || lowerFile === 'sliced audio' || lowerFile === 'rendered' || lowerFile === 'stems' || lowerFile === 'samples') continue;
 
       const fullPath = path.join(dir, file);
-      const stat = fs.statSync(fullPath);
+      const stat = await fsPromises.stat(fullPath);
       
       if (!stat.isDirectory()) {
         const ext = path.extname(file).toLowerCase();
@@ -155,7 +167,8 @@ function findAudioFiles(dir, depth = 0, maxDepth = 2) {
           });
         }
       } else {
-        audio = audio.concat(findAudioFiles(fullPath, depth + 1, maxDepth));
+        const subAudio = await findAudioFiles(fullPath, depth + 1, maxDepth);
+        audio = audio.concat(subAudio);
       }
     }
   } catch(e) {}
