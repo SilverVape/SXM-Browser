@@ -237,7 +237,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
         <h2 style={{ fontSize: '18px', margin: 0, marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Trophy size={18} /> Production Activity
         </h2>
-        <div style={{ overflowX: 'auto', paddingBottom: '8px' }}>
+        <div style={{ overflowX: 'auto', paddingBottom: '16px' }}>
             {activityData.length > 0 && (
               <ActivityCalendar 
                 data={activityData} 
@@ -270,7 +270,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
               >
                 <div>
                   <div style={{ fontWeight: 500 }}>{p.name}</div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.folder}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.topFolder}</div>
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
                   {p.projectFiles?.length || 0} saves
@@ -293,7 +293,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
               >
                 <div>
                   <div style={{ fontWeight: 500 }}>{p.name}</div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.folder}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.topFolder}</div>
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--accent)' }}>
                   {p.bpm ? `${p.bpm} BPM` : 'Done'}

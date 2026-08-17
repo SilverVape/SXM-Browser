@@ -24,7 +24,8 @@ export interface ArtistProfile {
 export interface Project {
   id: string;
   name: string;
-  folder: string;
+  topFolder: string;
+  projectFilePath?: string;
   path: string;
   type: 'ableton' | 'fl-studio';
   lastModified: number;
@@ -305,8 +306,28 @@ function App() {
     setShowNewCollection(false);
   };
 
-  // Unused function removed (toggleProjectInCollection)
+  const toggleProjectInCollection = (collectionId: string, projectId: string) => {
+    const collections = [...(dbData.collections || [])];
+    const colIndex = collections.findIndex(c => c.id === collectionId);
+    if (colIndex === -1) return;
 
+    const projectIds = [...collections[colIndex].projects];
+    const pIndex = projectIds.indexOf(projectId);
+    
+    if (pIndex === -1) {
+      projectIds.push(projectId);
+    } else {
+      projectIds.splice(pIndex, 1);
+    }
+
+    collections[colIndex] = {
+      ...collections[colIndex],
+      projects: projectIds,
+      lastModified: Date.now()
+    };
+    
+    saveDb({ ...dbData, collections });
+  };
   const updateCollectionStatus = (collectionId: string, status: string) => {
     const collections = [...(dbData.collections || [])];
     const colIndex = collections.findIndex(c => c.id === collectionId);
@@ -384,8 +405,8 @@ function App() {
     // Check collections
     if (selectedCollectionId !== 'all') {
       if (selectedCollectionId.startsWith('folder:')) {
-        const targetFolder = selectedCollectionId.replace('folder:', '');
-        if (p.folder !== targetFolder) return false;
+        const folder = selectedCollectionId.replace('folder:', '');
+        if (p.topFolder !== folder) return false;
       } else if (selectedCollectionId.startsWith('tag:')) {
         const targetTag = selectedCollectionId.replace('tag:', '');
         if (!p.tags || !p.tags.includes(targetTag)) return false;
@@ -583,8 +604,8 @@ function App() {
               {(() => {
                 const folders: Record<string, number> = {};
                 projects.forEach(p => {
-                  if (!folders[p.folder]) folders[p.folder] = 0;
-                  folders[p.folder]++;
+                  if (!folders[p.topFolder]) folders[p.topFolder] = 0;
+                  folders[p.topFolder]++;
                 });
                 return Object.keys(folders).sort().map(folder => (
                   <div 
@@ -714,23 +735,25 @@ function App() {
                   </div>
                 </div>
                 
-                <AnimatePresence>
-                  {filteredProjects.map((project, index) => {
-                    const dbInfo = dbData.projects[project.id] || {};
-                    const statusClass = dbInfo.status === 'Active' ? 'active' : dbInfo.status === 'Done' ? 'done' : 'none';
-                    const relativeTime = getRelativeTime(project.lastModified);
+                <AnimatePresence mode="wait">
+                  <motion.div 
+                    key={selectedCollectionId}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0, transition: { duration: 0.15 } }}
+                  >
+                    {filteredProjects.map((project, index) => {
+                      const dbInfo = dbData.projects[project.id] || {};
+                      const statusClass = dbInfo.status === 'Active' ? 'active' : dbInfo.status === 'Done' ? 'done' : 'none';
+                      const relativeTime = getRelativeTime(project.lastModified);
 
-                    // Skip hidden projects unless privacyMode is off? Wait, let's keep them and just blur them like before if privacyMode is on, or actually hide them if they clicked hide.
-                    // If hide logic is "hidden" state, it should be excluded in filteredProjects. Let's fix that later, for now render it.
-
-                    return (
-                      <motion.div 
-                        layout
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0, transition: { delay: Math.min(index * 0.03, 0.5), duration: 0.2, ease: "easeOut" } }}
-                        exit={{ opacity: 0, y: -8, transition: { duration: 0.15, ease: "easeIn" } }}
-                        key={project.id} 
-                        className={`table-row ${selectedProjectId === project.id ? 'active-row' : ''}`}
+                      return (
+                        <motion.div 
+                          layout
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0, transition: { delay: Math.min(index * 0.03, 0.5), duration: 0.2, ease: "easeOut" } }}
+                          key={project.id} 
+                          className={`table-row ${selectedProjectId === project.id ? 'active-row' : ''}`}
                         onClick={() => handleProjectSelect(project)}
                       >
                         {/* DAW Icon */}
@@ -749,7 +772,7 @@ function App() {
                           </div>
                           <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                             <div style={{ fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {project.folder}
+                              {project.topFolder}
                             </div>
                             {(project.tags && project.tags.length > 0) || project.detectedKey || project.detectedEnergy || dbData.projects[project.id]?.key || dbData.projects[project.id]?.energy ? (
                               <div style={{ display: 'flex', gap: '4px', overflow: 'hidden' }}>
@@ -792,7 +815,7 @@ function App() {
 
                         {/* Project */}
                         <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          <button className="button" style={{ padding: '4px 8px', fontSize: '11px', background: 'transparent' }} onClick={(e) => launchAbleton(e, project.path)}>
+                          <button className="button" style={{ padding: '4px 8px', fontSize: '11px', background: 'transparent' }} onClick={(e) => launchAbleton(e, project.projectFilePath || project.path)}>
                             Project
                           </button>
                         </div>
@@ -842,6 +865,7 @@ function App() {
                       </motion.div>
                     );
                   })}
+                  </motion.div>
                 </AnimatePresence>
               </div>
             )}
@@ -899,7 +923,7 @@ function App() {
                     <LayoutPanelLeft size={16} />
                   </button>
                 </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{selectedProject.folder}</div>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{selectedProject.topFolder}</div>
                 {selectedProject.tags && selectedProject.tags.length > 0 && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
                     {selectedProject.tags.map(tag => (
@@ -927,6 +951,38 @@ function App() {
                          Energy: <strong style={{ color: '#fff' }}>{selectedProject.detectedEnergy}</strong>
                        </div>
                     )}
+                  </div>
+                )}
+
+                {/* Collections / Playlists */}
+                {dbData.collections && dbData.collections.length > 0 && (
+                  <div style={{ marginTop: '16px' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '8px' }}>Add to Collections</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {dbData.collections.map(col => {
+                        const inCol = col.projects.includes(selectedProject.id);
+                        return (
+                          <button 
+                            key={col.id} 
+                            onClick={() => toggleProjectInCollection(col.id, selectedProject.id)}
+                            style={{ 
+                              fontSize: '11px', 
+                              padding: '4px 10px', 
+                              borderRadius: '12px', 
+                              background: inCol ? 'var(--accent)' : 'rgba(255,255,255,0.05)', 
+                              color: inCol ? '#000' : '#fff',
+                              border: 'none',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px'
+                            }}
+                          >
+                            {inCol ? <Check size={12} /> : <Plus size={12} />} {col.name}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>

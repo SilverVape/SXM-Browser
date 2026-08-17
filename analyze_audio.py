@@ -1,4 +1,13 @@
 import sys
+import os
+
+# Restrict threading to prevent SIGSEGV with librosa on Apple Silicon
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
+os.environ["NUMEXPR_NUM_THREADS"] = "1"
+
 import json
 import numpy as np
 import librosa
@@ -40,10 +49,6 @@ def analyze(filepath):
         # Only load the first 30 seconds to speed up analysis
         y, sr = librosa.load(filepath, duration=30.0, sr=22050)
         
-        # Extract BPM
-        tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
-        bpm = float(tempo[0]) if isinstance(tempo, (list, np.ndarray)) else float(tempo)
-        
         # Extract Key
         chroma = librosa.feature.chroma_stft(y=y, sr=sr)
         key = get_key_from_chroma(chroma)
@@ -61,7 +66,7 @@ def analyze(filepath):
             
         return {
             "success": True,
-            "bpm": round(bpm),
+            "bpm": 0,
             "key": key,
             "energy": energy,
             "mean_rms": mean_rms

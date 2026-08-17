@@ -54,6 +54,7 @@ body {
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -293,6 +294,8 @@ h1, h2, h3, h4, h5, h6 {
 
 .table-row {
   display: grid;
+  width: 100%;
+  box-sizing: border-box;
   grid-template-columns: 24px 2fr 60px 80px 80px 40px 80px 70px 30px 30px 30px 30px;
   gap: 12px;
   align-items: center;
