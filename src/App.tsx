@@ -443,6 +443,48 @@ function App() {
     }
   };
 
+  const playNext = () => {
+    if (!currentAudio) return;
+    const currentIndex = filteredProjects.findIndex(p => p.wavFiles?.some(w => w.path === currentAudio.path));
+    if (currentIndex !== -1) {
+      for (let i = currentIndex + 1; i < filteredProjects.length; i++) {
+        if (filteredProjects[i].wavFiles && filteredProjects[i].wavFiles.length > 0) {
+          handleProjectSelect(filteredProjects[i]);
+          const nextBounce = filteredProjects[i].wavFiles[0];
+          setCurrentAudio({ path: nextBounce.path, name: nextBounce.name, forcePlay: true });
+          return;
+        }
+      }
+    }
+  };
+
+  const playPrevious = () => {
+    if (!currentAudio) {
+      if (filteredProjects.length > 0 && filteredProjects[0].wavFiles && filteredProjects[0].wavFiles.length > 0) {
+        handleProjectSelect(filteredProjects[0]);
+        setCurrentAudio({ path: filteredProjects[0].wavFiles[0].path, name: filteredProjects[0].wavFiles[0].name, forcePlay: true });
+      }
+      return;
+    }
+    const currentIndex = filteredProjects.findIndex(p => p.wavFiles?.some(w => w.path === currentAudio.path));
+    if (currentIndex !== -1) {
+      if (wavesurfer.current && wavesurfer.current.getCurrentTime() > 3) {
+        wavesurfer.current.seekTo(0);
+        return;
+      }
+      for (let i = currentIndex - 1; i >= 0; i--) {
+        if (filteredProjects[i].wavFiles && filteredProjects[i].wavFiles.length > 0) {
+          handleProjectSelect(filteredProjects[i]);
+          const prevBounce = filteredProjects[i].wavFiles[0];
+          setCurrentAudio({ path: prevBounce.path, name: prevBounce.name, forcePlay: true });
+          return;
+        }
+      }
+    } else {
+      wavesurfer.current?.seekTo(0);
+    }
+  };
+
   const togglePlay = (audioPath: string, audioName: string) => {
     if (currentAudio?.path === audioPath) {
       wavesurfer.current?.playPause();
@@ -1304,11 +1346,11 @@ function App() {
       {/* Bottom Audio Player */}
       <div className="bottom-player glass-panel">
         <div className="player-controls">
-          <button aria-label="Rewind" className="action-btn" onClick={() => wavesurfer.current?.seekTo(0)}><SkipBack size={18} fill="currentColor" /></button>
+          <button aria-label="Previous Song" className="action-btn" onClick={playPrevious}><SkipBack size={18} fill="currentColor" /></button>
           <button className="play-btn" style={{ width: 36, height: 36 }} onClick={togglePlayGlobal} disabled={!currentAudio}>
             {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" style={{ marginLeft: 3 }} />}
           </button>
-          <button aria-label="Fast Forward" className="action-btn" onClick={() => { if(wavesurfer.current) wavesurfer.current.seekTo(0.99); }}><SkipForward size={18} fill="currentColor" /></button>
+          <button aria-label="Next Song" className="action-btn" onClick={playNext}><SkipForward size={18} fill="currentColor" /></button>
           <button aria-label="Settings" className="action-btn" style={{ marginLeft: '12px' }} onClick={() => setIsSettingsOpen(true)}><Settings size={18} /></button>
         </div>
 
