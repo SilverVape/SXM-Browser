@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { ActivityCalendar } from 'react-activity-calendar';
 import { format, subYears } from 'date-fns';
 import { Trophy, Flame, Library, Play, CheckCircle, Image as ImageIcon, Camera } from 'lucide-react';
+import { motion } from 'framer-motion';
 import type { Project, DbData, ProjectFile, ArtistProfile } from './App';
 
 interface DashboardProps {
@@ -141,7 +142,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
   };
 
   return (
-    <div className="dashboard-container" style={{ padding: '0 0 24px 0', color: '#fff' }}>
+    <motion.div 
+      className="dashboard-container" 
+      style={{ padding: '0 0 24px 0', color: '#fff' }}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: "easeOut" }}
+    >
       
       {/* Notion-style Banner Section */}
       <div 
@@ -306,6 +313,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
       </div>
       </div>
       
-    </div>
+    </motion.div>
   );
 };

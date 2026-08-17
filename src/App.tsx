@@ -897,9 +897,19 @@ function App() {
                       onKeyDown={async (e) => {
                         if (e.key === 'Enter') {
                           if (renameValue.trim() && renameValue !== selectedProject.name && api) {
-                            const result = await api.renameProject(selectedProject.path, renameValue.trim());
+                            const newName = renameValue.trim();
+                            const result = await api.renameProject(selectedProject.path, newName);
                             if (result.success) {
-                              await loadData();
+                              const newPath = result.newPath;
+                              // The project ID is its projectFilePath. We can derive the new ID by replacing the old path prefix.
+                              const newId = selectedProject.id.replace(selectedProject.path, newPath);
+                              
+                              // Optimistically update the UI for instant feedback
+                              setProjects(prev => prev.map(p => p.id === selectedProject.id ? { ...p, id: newId, name: newName, path: newPath } : p));
+                              setSelectedProjectId(newId);
+                              
+                              // We don't await loadData here because the filesystem watcher will trigger it automatically,
+                              // but we still want instant UI response.
                             } else {
                               alert("Failed to rename project: " + result.error);
                             }
