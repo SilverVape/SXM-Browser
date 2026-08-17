@@ -35,6 +35,15 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
     api.saveDbData(updatedDb);
   };
 
+  const setVaultPath = async () => {
+    const dir = await api.selectDirectory();
+    if (dir) {
+      const updatedDb = { ...dbData, sampleVaultPath: dir };
+      setDbData(updatedDb);
+      api.saveDbData(updatedDb);
+    }
+  };
+
   const clearCache = () => {
     if (confirm('Are you sure you want to clear your local cache? This will not delete your projects, but will clear plays and hearts.')) {
       const resetDb = { scanPaths: dbData.scanPaths, theme: dbData.theme, projects: {} };
@@ -53,10 +62,13 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
+        transition={{ type: 'spring', bounce: 0, duration: 0.4 }}
         style={{
           width: '700px', height: '500px',
-          backgroundColor: 'var(--panel-bg)',
-          borderRadius: '16px', border: '1px solid var(--panel-border)',
+          backgroundColor: 'rgba(30, 41, 59, 0.65)',
+          backdropFilter: 'blur(32px) saturate(180%)',
+          WebkitBackdropFilter: 'blur(32px) saturate(180%)',
+          borderRadius: '16px', border: '1px solid rgba(255,255,255,0.2)',
           display: 'flex', overflow: 'hidden',
           boxShadow: '0 24px 48px rgba(0,0,0,0.5)'
         }}
@@ -151,6 +163,24 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
                     </div>
                   ))}
                 </div>
+              </div>
+
+              <div style={{ marginBottom: '24px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                  <label style={{ color: 'var(--text-muted)' }}>Sample Vault Location</label>
+                  <button className="button primary" onClick={setVaultPath}>
+                    <FolderOpen size={16} /> {dbData.sampleVaultPath ? 'Change Path' : 'Select Path'}
+                  </button>
+                </div>
+                {dbData.sampleVaultPath ? (
+                  <div style={{ padding: '12px', background: 'rgba(255,255,255,0.05)', borderRadius: '8px', fontSize: '13px' }}>
+                    {dbData.sampleVaultPath}
+                  </div>
+                ) : (
+                  <div style={{ padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', color: 'var(--text-muted)', textAlign: 'center', fontSize: '13px' }}>
+                    Not configured. Choose a folder to save your exported bounces.
+                  </div>
+                )}
               </div>
             </div>
           )}

@@ -28,7 +28,8 @@
       "preload.cjs",
       "scanner.cjs",
       "mailer.cjs",
-      "package.json"
+      "package.json",
+      "flp_parser.py"
     ]
   },
   "dependencies": {

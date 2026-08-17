@@ -15,6 +15,11 @@ function NotesWindow() {
     if (!api) return;
     const db = await api.getDbData();
     setDbData(db || { projects: {} });
+    if (db?.theme) {
+      document.body.className = `theme-${db.theme}`;
+    } else {
+      document.body.className = 'theme-slate';
+    }
   };
 
   useEffect(() => {

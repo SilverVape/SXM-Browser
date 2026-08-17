@@ -6,6 +6,9 @@ const zlib = require('zlib');
 const { XMLParser } = require('fast-xml-parser');
 const nodemailer = require('nodemailer');
 const dotenv = require('dotenv');
+const { execFile } = require('child_process');
+const util = require('util');
+const execFileAsync = util.promisify(execFile);
 
 dotenv.config();
 
@@ -91,6 +94,7 @@ function createTray() {
 }
 
 const { startWatcher } = require('./mailer.cjs');
+const { analyzeAudioFile } = require('./scanner.cjs');
 
 app.whenReady().then(() => {
   createWindow();
@@ -180,9 +184,190 @@ ipcMain.handle('update-watcher', async (event, dirPath) => {
   return true;
 });
 
+ipcMain.handle('render-fl-project', async (event, flpPath) => {
+  try {
+    const executablePath = '/Applications/FL Studio 2026.app/Contents/MacOS/OsxFL';
+    // Run the FL Studio background renderer
+    await execFileAsync(executablePath, ['/R', '/Eflac', flpPath]);
+    return { success: true };
+  } catch (error) {
+    console.error('Error rendering FLP:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('rename-project', async (event, oldPath, newName) => {
+  try {
+    const parentDir = path.dirname(oldPath);
+    const newPath = path.join(parentDir, newName);
+    await fs.promises.rename(oldPath, newPath);
+    return { success: true, newPath };
+  } catch (error) {
+    console.error('Error renaming project:', error);
+    return { success: false, error: error.message };
+  }
+});
+
 const { findProjects } = require('./scanner.cjs');
 
 // Scanner handler
+ipcMain.handle('send-to-vault', async (event, sourcePath, vaultPath, projectName) => {
+  try {
+    const fs = require('fs').promises;
+    const path = require('path');
+    
+    // Check if vault directory exists, if not create it
+    try {
+      await fs.access(vaultPath);
+    } catch {
+      await fs.mkdir(vaultPath, { recursive: true });
+    }
+    
+    const ext = path.extname(sourcePath);
+    let destFileName = `${projectName}${ext}`;
+    
+    // Check if file already exists in vault, append timestamp if so
+    let destPath = path.join(vaultPath, destFileName);
+    try {
+      await fs.access(destPath);
+      // File exists
+      destFileName = `${projectName}_${Date.now()}${ext}`;
+      destPath = path.join(vaultPath, destFileName);
+    } catch {
+      // File doesn't exist, we are good
+    }
+    
+    await fs.copyFile(sourcePath, destPath);
+    return { success: true };
+  } catch (error) {
+    console.error('Error in send-to-vault:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('add-moodboard-image', async (event, projectPath) => {
+  try {
+    const { canceled, filePaths } = await dialog.showOpenDialog({
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['jpg', 'png', 'jpeg', 'webp'] }]
+    });
+    if (canceled || filePaths.length === 0) return { success: false, error: 'Cancelled' };
+    
+    const fs = require('fs').promises;
+    const path = require('path');
+    const moodboardPath = path.join(projectPath, '.kshmr', 'moodboard');
+    
+    try { await fs.access(moodboardPath); } 
+    catch { await fs.mkdir(moodboardPath, { recursive: true }); }
+    
+    const sourcePath = filePaths[0];
+    const destPath = path.join(moodboardPath, path.basename(sourcePath));
+    
+    await fs.copyFile(sourcePath, destPath);
+    return { success: true };
+  } catch (error) {
+    console.error('Error adding moodboard image:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('save-milestone', async (event, projectPath, note, sourceWav) => {
+  try {
+    const fs = require('fs').promises;
+    const path = require('path');
+    
+    // Find project file (.flp or .als)
+    const files = await fs.readdir(projectPath);
+    const projFile = files.find(f => f.toLowerCase().endsWith('.flp') || f.toLowerCase().endsWith('.als'));
+    if (!projFile) return { success: false, error: 'No project file found' };
+    
+    const timestamp = Date.now().toString();
+    const milestonesDir = path.join(projectPath, '.kshmr', 'milestones');
+    const milestoneDir = path.join(milestonesDir, timestamp);
+    
+    await fs.mkdir(milestoneDir, { recursive: true });
+    
+    // Copy project file
+    const projExt = path.extname(projFile);
+    await fs.copyFile(path.join(projectPath, projFile), path.join(milestoneDir, `project${projExt}`));
+    
+    // Copy wav bounce if provided
+    let hasAudio = false;
+    if (sourceWav) {
+      try {
+        const audioExt = path.extname(sourceWav);
+        await fs.copyFile(sourceWav, path.join(milestoneDir, `bounce${audioExt}`));
+        hasAudio = true;
+      } catch (e) {
+        console.error("Could not copy audio bounce:", e);
+      }
+    }
+    
+    // Read and update manifest
+    const manifestPath = path.join(milestonesDir, 'manifest.json');
+    let manifest = [];
+    try {
+      const data = await fs.readFile(manifestPath, 'utf8');
+      manifest = JSON.parse(data);
+    } catch (e) {}
+    
+    manifest.push({
+      id: timestamp,
+      timestamp: parseInt(timestamp),
+      note: note,
+      hasAudio: hasAudio,
+      projectExt: projExt
+    });
+    
+    await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+    
+    return { success: true };
+  } catch (error) {
+    console.error('Error saving milestone:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('restore-milestone', async (event, projectPath, milestoneId) => {
+  try {
+    const fs = require('fs').promises;
+    const path = require('path');
+    const fsSync = require('fs');
+    
+    const milestonesDir = path.join(projectPath, '.kshmr', 'milestones');
+    const manifestPath = path.join(milestonesDir, 'manifest.json');
+    const data = await fs.readFile(manifestPath, 'utf8');
+    const manifest = JSON.parse(data);
+    
+    const ms = manifest.find(m => m.id === milestoneId);
+    if (!ms) return { success: false, error: 'Milestone not found' };
+    
+    const milestoneDir = path.join(milestonesDir, milestoneId);
+    
+    // Find current project file to replace
+    const files = await fs.readdir(projectPath);
+    const currProjFile = files.find(f => f.toLowerCase().endsWith('.flp') || f.toLowerCase().endsWith('.als'));
+    
+    if (currProjFile) {
+      // Backup current just in case!
+      const backupDir = path.join(projectPath, 'Backup');
+      if (!fsSync.existsSync(backupDir)) await fs.mkdir(backupDir);
+      await fs.copyFile(path.join(projectPath, currProjFile), path.join(backupDir, `${currProjFile}.bak`));
+      
+      // We overwrite the existing file so FL studio opens it with the same name, or we can replace it with the old name
+      await fs.copyFile(path.join(milestoneDir, `project${ms.projectExt}`), path.join(projectPath, currProjFile));
+    } else {
+      // If deleted for some reason, just drop it there
+      await fs.copyFile(path.join(milestoneDir, `project${ms.projectExt}`), path.join(projectPath, `Restored_Project${ms.projectExt}`));
+    }
+    
+    return { success: true };
+  } catch (error) {
+    console.error('Error restoring milestone:', error);
+    return { success: false, error: error.message };
+  }
+});
+
 ipcMain.handle('scan-projects', async (event, dirPaths) => {
   if (!dirPaths) return [];
   
@@ -223,4 +408,8 @@ ipcMain.handle('save-db-data', (event, data) => {
   const dbPath = path.join(app.getPath('userData'), 'kshmr-db.json');
   fs.writeFileSync(dbPath, JSON.stringify(data, null, 2), 'utf8');
   return true;
+});
+
+ipcMain.handle('analyze-audio', async (event, dir, wavPath, created) => {
+  return await analyzeAudioFile(dir, wavPath, created);
 });

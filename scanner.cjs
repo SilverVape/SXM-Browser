@@ -78,7 +78,24 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
         console.error('Could not read/write .kshmr-id in', dir, e);
       }
 
-      const name = path.basename(dir);
+      let rawName = path.basename(dir);
+      const tags = new Set();
+      
+      const parseTags = (str) => {
+        str.replace(/#([a-zA-Z0-9_-]+)|\[([a-zA-Z0-9_-]+)\]/g, (match, p1, p2) => {
+          if (p1) tags.add(p1.toLowerCase());
+          if (p2) tags.add(p2.toLowerCase());
+          return '';
+        });
+      };
+      
+      parseTags(rawName);
+      if (projFile) {
+        parseTags(path.basename(projFile));
+      }
+
+      const cleanName = rawName.replace(/#([a-zA-Z0-9_-]+)|\[([a-zA-Z0-9_-]+)\]/g, '').trim().replace(/[,\-\s]+$/, '');
+      const name = cleanName || rawName;
       const type = hasAls ? 'ableton' : 'fl-studio';
       
       let bpm = null;
@@ -101,6 +118,35 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
       // Look for audio files (.wav, .mp3, .flac) up to 2 levels deep
       const wavFiles = await findAudioFiles(dir);
 
+      // Look for moodboard images
+      let moodboardImages = [];
+      const moodboardDir = path.join(dir, '.kshmr', 'moodboard');
+      try {
+        if (fs.existsSync(moodboardDir)) {
+          const mbFiles = await fsPromises.readdir(moodboardDir);
+          for (const mbf of mbFiles) {
+            const l = mbf.toLowerCase();
+            if (l.endsWith('.jpg') || l.endsWith('.jpeg') || l.endsWith('.png') || l.endsWith('.webp')) {
+              moodboardImages.push(path.join(moodboardDir, mbf));
+            }
+          }
+        }
+      } catch (e) {
+        console.error('Error reading moodboard dir', e);
+      }
+
+      // Look for milestones
+      let milestones = [];
+      const milestonesManifestPath = path.join(dir, '.kshmr', 'milestones', 'manifest.json');
+      try {
+        if (fs.existsSync(milestonesManifestPath)) {
+          const mData = await fsPromises.readFile(milestonesManifestPath, 'utf8');
+          milestones = JSON.parse(mData);
+        }
+      } catch (e) {
+        console.error('Error reading milestones manifest', e);
+      }
+
       // Sort project files by last modified descending
       projectFiles.sort((a, b) => b.modified - a.modified);
 
@@ -109,6 +155,27 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
       let topFolder = relativePath.split(path.sep)[0];
       if (!topFolder || topFolder === '.' || topFolder === name) {
         topFolder = 'Root Projects';
+      }
+
+      let detectedKey = null;
+      let detectedEnergy = null;
+
+      // We no longer analyze audio during the initial scan to keep scanning lightning fast.
+      // We will check audioCache.json if it already exists.
+      const kshmrDir = path.join(dir, '.kshmr');
+      const cachePath = path.join(kshmrDir, 'audioCache.json');
+      if (fs.existsSync(cachePath)) {
+        try {
+          const cacheData = JSON.parse(await fsPromises.readFile(cachePath, 'utf8'));
+          if (wavFiles.length > 0) {
+            const topWav = wavFiles.find(f => f.name.toLowerCase().endsWith('.wav'));
+            if (topWav && cacheData.mtime === topWav.created && cacheData.wavPath === topWav.path) {
+              detectedKey = cacheData.result.key;
+              detectedEnergy = cacheData.result.energy;
+              if (!bpm && cacheData.result.bpm) bpm = cacheData.result.bpm;
+            }
+          }
+        } catch(e) {}
       }
 
       projects.push({
@@ -120,6 +187,11 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
         lastModified: lastModified,
         backupCount: backupCount,
         bpm: bpm,
+        detectedKey: detectedKey,
+        detectedEnergy: detectedEnergy,
+        tags: Array.from(tags),
+        moodboardImages: moodboardImages,
+        milestones: milestones,
         wavFiles: wavFiles,
         projectFiles: projectFiles
       });
@@ -169,6 +241,38 @@ async function extractFLPBPM(flpPath) {
   return null;
 }
 
+async function analyzeAudioFile(projectDir, wavPath, lastModified) {
+  try {
+    const kshmrDir = path.join(projectDir, '.kshmr');
+    const cachePath = path.join(kshmrDir, 'audioCache.json');
+    
+    // Ensure .kshmr dir exists
+    if (!fs.existsSync(kshmrDir)) {
+      await fsPromises.mkdir(kshmrDir, { recursive: true });
+    }
+
+    if (fs.existsSync(cachePath)) {
+      const cacheData = JSON.parse(await fsPromises.readFile(cachePath, 'utf8'));
+      if (cacheData.mtime === lastModified && cacheData.wavPath === wavPath) {
+        return cacheData.result;
+      }
+    }
+
+    const pythonPath = path.join(__dirname, 'venv', 'bin', 'python3');
+    const scriptPath = path.join(__dirname, 'analyze_audio.py');
+    const { stdout } = await execFileAsync(pythonPath, [scriptPath, wavPath]);
+    const result = JSON.parse(stdout.trim());
+    
+    if (result.success) {
+      await fsPromises.writeFile(cachePath, JSON.stringify({ mtime: lastModified, wavPath, result }, null, 2), 'utf8');
+      return result;
+    }
+  } catch (e) {
+    console.error('Error analyzing audio for', wavPath, e);
+  }
+  return null;
+}
+
 async function findAudioFiles(dir, depth = 0, maxDepth = 2) {
   let audio = [];
   if (depth > maxDepth) return audio;
@@ -206,4 +310,4 @@ async function findAudioFiles(dir, depth = 0, maxDepth = 2) {
   return audio;
 }
 
-module.exports = { findProjects };
+module.exports = { findProjects, analyzeAudioFile };

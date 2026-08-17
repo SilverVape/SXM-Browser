@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, FolderOpen, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network } from 'lucide-react';
+import { Search, FolderOpen, Folder, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import WaveSurfer from 'wavesurfer.js';
 import { Dashboard } from './Dashboard';
@@ -30,6 +30,13 @@ export interface Project {
   lastModified: number;
   backupCount: number;
   bpm: number | null;
+  detectedKey?: string;
+  detectedEnergy?: string;
+  key?: string;
+  energy?: 'Low' | 'Medium' | 'High';
+  tags?: string[];
+  moodboardImages?: string[];
+  milestones?: { id: string; timestamp: number; note: string; hasAudio: boolean; projectExt: string }[];
   wavFiles: { name: string; path: string; created: number }[];
   projectFiles: ProjectFile[];
 }
@@ -47,18 +54,21 @@ export interface DbData {
   projectsDir?: string;
   scanPaths?: string[];
   autoPlayAudio?: boolean;
+  sampleVaultPath?: string;
   theme?: string;
   collections?: Collection[];
   artistProfile?: ArtistProfile;
   projects: Record<string, {
-    notes: string;
+    notes?: string;
     heart: boolean;
     active: boolean;
     hidden: boolean;
     status: string;
     colorTag: string;
-    plays: number;
-    opens: number;
+    plays?: number;
+    opens?: number;
+    key?: string;
+    energy?: 'Low' | 'Medium' | 'High';
   }>;
 }
 
@@ -86,6 +96,9 @@ function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isRightSidebarOpen, setIsRightSidebarOpen] = useState(true);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
+  const [isRendering, setIsRendering] = useState<Record<string, boolean>>({});
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState('');
   
   // Audio Player State
   const [currentAudio, setCurrentAudio] = useState<{ path: string; name: string } | null>(null);
@@ -125,6 +138,42 @@ function App() {
     }
     setLoading(false);
   };
+
+  // Background Audio Analysis for missing keys
+  useEffect(() => {
+    if (!api || projects.length === 0) return;
+    
+    let isMounted = true;
+    
+    const analyzeMissingAudio = async () => {
+      for (const p of projects) {
+        if (!isMounted) break;
+        // If it lacks detectedKey but has wav files, analyze it
+        if (!p.detectedKey && p.wavFiles && p.wavFiles.length > 0) {
+          const wavOnly = p.wavFiles.filter(f => f.name.toLowerCase().endsWith('.wav'));
+          if (wavOnly.length > 0) {
+            const topWav = wavOnly[0];
+            try {
+              const res = await api.analyzeAudio(p.path, topWav.path, topWav.created);
+              if (res && isMounted) {
+                setProjects(prev => prev.map(proj => 
+                  proj.id === p.id 
+                    ? { ...proj, detectedKey: res.key, detectedEnergy: res.energy, bpm: proj.bpm || res.bpm } 
+                    : proj
+                ));
+              }
+            } catch (e) {
+              console.error("Audio analysis failed for", p.name, e);
+            }
+          }
+        }
+      }
+    };
+    
+    analyzeMissingAudio();
+    
+    return () => { isMounted = false; };
+  }, [projects.length]); // Only re-run if total projects count changes to avoid loop
 
   useEffect(() => {
     loadData();
@@ -335,6 +384,9 @@ function App() {
       if (selectedCollectionId.startsWith('folder:')) {
         const targetFolder = selectedCollectionId.replace('folder:', '');
         if (p.folder !== targetFolder) return false;
+      } else if (selectedCollectionId.startsWith('tag:')) {
+        const targetTag = selectedCollectionId.replace('tag:', '');
+        if (!p.tags || !p.tags.includes(targetTag)) return false;
       } else {
         const col = (dbData.collections || []).find(c => c.id === selectedCollectionId);
         if (!col || !col.projects.includes(p.id)) return false;
@@ -355,6 +407,7 @@ function App() {
   const handleProjectSelect = (project: Project) => {
     setSelectedProjectId(project.id);
     setIsRightSidebarOpen(true);
+    setIsRenaming(false);
     if (dbData.autoPlayAudio !== false && project.wavFiles && project.wavFiles.length > 0) {
       // Auto play the most recent bounce
       const latestBounce = project.wavFiles[0];
@@ -382,6 +435,7 @@ function App() {
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
+
   return (
     <div className="app-container">
       <div className="titlebar">
@@ -405,7 +459,9 @@ function App() {
           </div>
           
           <div style={{ display: 'flex', gap: '12px', alignItems: 'center', fontSize: '13px', color: 'var(--text-muted)' }}>
-            <span>🎵 {projects.length} projects</span>
+            <span style={{ display: 'flex', alignItems: 'center' }}>
+              <Folder size={14} style={{ marginRight: '4px' }} /> {projects.length} projects
+            </span>
             
             <select 
               className="collection-select" 
@@ -541,6 +597,36 @@ function App() {
                 ));
               })()}
             </div>
+
+            <div style={{ marginTop: '16px' }}>
+              <div className="collection-header">
+                <span>Tags</span>
+              </div>
+              
+              {/* Dynamic Tags */}
+              {(() => {
+                const tagCounts: Record<string, number> = {};
+                projects.forEach(p => {
+                  if (p.tags) {
+                    p.tags.forEach(tag => {
+                      if (!tagCounts[tag]) tagCounts[tag] = 0;
+                      tagCounts[tag]++;
+                    });
+                  }
+                });
+                return Object.keys(tagCounts).sort().map(tag => (
+                  <div 
+                    key={tag}
+                    className={`collection-item ${selectedCollectionId === 'tag:' + tag ? 'active' : ''}`}
+                    onClick={() => setSelectedCollectionId('tag:' + tag)}
+                  >
+                    <span style={{ color: 'var(--accent)', fontWeight: 'bold' }}>#</span>
+                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tag}</span>
+                    <span className="collection-badge">{tagCounts[tag]}</span>
+                  </div>
+                ));
+              })()}
+            </div>
           </div>
 
           <div className="main-content">
@@ -659,8 +745,23 @@ function App() {
                           <div className={`project-title ${dbInfo.hidden || privacyMode ? 'privacy-blur' : ''}`} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {project.name}
                           </div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {project.folder}
+                          <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                            <div style={{ fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {project.folder}
+                            </div>
+                            {(project.tags && project.tags.length > 0) || project.detectedKey || project.detectedEnergy || dbData.projects[project.id]?.key || dbData.projects[project.id]?.energy ? (
+                              <div style={{ display: 'flex', gap: '4px', overflow: 'hidden' }}>
+                                {project.tags && project.tags.map(tag => (
+                                  <span key={tag} style={{ fontSize: '10px', padding: '1px 4px', background: 'var(--accent)', color: '#000', borderRadius: '4px', whiteSpace: 'nowrap' }}>#{tag}</span>
+                                ))}
+                                {(project.detectedKey || dbData.projects[project.id]?.key) && (
+                                  <span style={{ fontSize: '10px', padding: '1px 4px', background: 'var(--health-green)', color: '#000', borderRadius: '4px', whiteSpace: 'nowrap' }}>{dbData.projects[project.id]?.key || project.detectedKey}</span>
+                                )}
+                                {(project.detectedEnergy || dbData.projects[project.id]?.energy) && (
+                                  <span style={{ fontSize: '10px', padding: '1px 4px', background: 'var(--health-orange)', color: '#000', borderRadius: '4px', whiteSpace: 'nowrap' }}>{dbData.projects[project.id]?.energy || project.detectedEnergy}</span>
+                                )}
+                              </div>
+                            ) : null}
                           </div>
                         </div>
 
@@ -753,25 +854,79 @@ function App() {
               initial={{ width: 0, opacity: 0 }}
               animate={{ width: 320, opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              transition={{ type: 'spring', bounce: 0, duration: 0.4 }}
               className="sidebar"
               style={{ overflowX: 'hidden' }}
             >
               <div style={{ width: 320, display: 'flex', flexDirection: 'column', height: '100%' }}>
               <div className="sidebar-header" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '24px 20px 16px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', marginBottom: '4px' }}>
-                  <div className="sidebar-title" style={{ fontSize: '20px' }}>{selectedProject.name}</div>
+                  {isRenaming ? (
+                    <input 
+                      autoFocus
+                      className="input"
+                      style={{ fontSize: '18px', padding: '4px 8px', flex: 1, marginRight: '8px' }}
+                      value={renameValue}
+                      onChange={(e) => setRenameValue(e.target.value)}
+                      onKeyDown={async (e) => {
+                        if (e.key === 'Enter') {
+                          if (renameValue.trim() && renameValue !== selectedProject.name && api) {
+                            const result = await api.renameProject(selectedProject.path, renameValue.trim());
+                            if (result.success) {
+                              await loadData();
+                            } else {
+                              alert("Failed to rename project: " + result.error);
+                            }
+                          }
+                          setIsRenaming(false);
+                        } else if (e.key === 'Escape') {
+                          setIsRenaming(false);
+                        }
+                      }}
+                      onBlur={() => setIsRenaming(false)}
+                    />
+                  ) : (
+                    <div className="sidebar-title" style={{ fontSize: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {selectedProject.name}
+                      <button aria-label="Rename" className="action-btn" onClick={() => { setRenameValue(selectedProject.name); setIsRenaming(true); }}>
+                        <Edit3 size={14} />
+                      </button>
+                    </div>
+                  )}
                   <button aria-label="Open Notes Window" className="action-btn" onClick={openNotesWindow} title="Pop out notes">
                     <LayoutPanelLeft size={16} />
                   </button>
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{selectedProject.folder}</div>
+                {selectedProject.tags && selectedProject.tags.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                    {selectedProject.tags.map(tag => (
+                      <span key={tag} style={{ fontSize: '11px', padding: '2px 8px', background: 'var(--accent)', color: '#000', borderRadius: '12px' }}>#{tag}</span>
+                    ))}
+                  </div>
+                )}
                 
                 <div style={{ display: 'flex', gap: '16px', marginTop: '16px', fontSize: '11px', color: 'var(--text-muted)' }}>
                   <span>💾 {selectedProject.backupCount} backups</span>
                   <span>▶ {selectedDbInfo?.plays || 0} plays</span>
                   <span>📂 {selectedDbInfo?.opens || 0} opens</span>
                 </div>
+                
+                {/* Key and Energy Auto Detect Display */}
+                {(selectedProject.detectedKey || selectedProject.detectedEnergy) && (
+                  <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
+                    {selectedProject.detectedKey && (
+                       <div style={{ flex: 1, padding: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                         Key: <strong style={{ color: '#fff' }}>{selectedProject.detectedKey}</strong>
+                       </div>
+                    )}
+                    {selectedProject.detectedEnergy && (
+                       <div style={{ flex: 1, padding: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                         Energy: <strong style={{ color: '#fff' }}>{selectedProject.detectedEnergy}</strong>
+                       </div>
+                    )}
+                  </div>
+                )}
               </div>
               
               <div className="notes-area" style={{ padding: '0 20px 20px', gap: '20px' }}>
@@ -783,25 +938,51 @@ function App() {
                     <>
                       <select 
                         className="collection-select" 
-                        style={{ width: '100%', padding: '10px', fontSize: '13px' }}
-                        onChange={(e) => togglePlay(e.target.value, e.target.options[e.target.selectedIndex].text)}
-                        value={currentAudio?.path || ''}
+                        style={{ width: '100%', padding: '10px', fontSize: '13px', marginBottom: '4px' }}
+                        onChange={(e) => {
+                          if (currentAudio) togglePlay(e.target.value, e.target.options[e.target.selectedIndex].text);
+                          else setCurrentAudio({ path: e.target.value, name: e.target.options[e.target.selectedIndex].text });
+                        }}
+                        value={currentAudio?.path || selectedProject.wavFiles[0].path}
                       >
-                        <option value="" disabled>Select bounce...</option>
                         {selectedProject.wavFiles.map((w, i) => (
                           <option key={i} value={w.path}>{w.name}</option>
                         ))}
                       </select>
-                      <button 
-                        className="button primary" 
-                        style={{ width: '100%', justifyContent: 'center', padding: '12px', marginTop: '4px' }}
-                        onClick={() => {
-                          if (currentAudio) togglePlay(currentAudio.path, currentAudio.name);
-                          else if (selectedProject.wavFiles[0]) togglePlay(selectedProject.wavFiles[0].path, selectedProject.wavFiles[0].name);
-                        }}
-                      >
-                        {isPlaying && currentAudio?.path ? <><Pause size={16} fill="currentColor" /> Pause</> : <><Play size={16} fill="currentColor" /> Play</>}
-                      </button>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button 
+                          className="button primary" 
+                          style={{ flex: 1, justifyContent: 'center', padding: '12px' }}
+                          onClick={() => {
+                            const target = currentAudio || selectedProject.wavFiles[0];
+                            togglePlay(target.path, target.name);
+                          }}
+                        >
+                          {isPlaying && (currentAudio?.path === selectedProject.wavFiles[0].path || currentAudio) ? <><Pause size={16} fill="currentColor" /> Pause</> : <><Play size={16} fill="currentColor" /> Play</>}
+                        </button>
+                        <button 
+                          className="button" 
+                          style={{ padding: '12px', background: 'rgba(255,255,255,0.1)' }}
+                          title="Send to Sample Vault"
+                          onClick={async () => {
+                            if (!dbData.sampleVaultPath) {
+                              alert('Please set a Sample Vault Location in Settings first!');
+                              return;
+                            }
+                            if (api) {
+                              const target = currentAudio || selectedProject.wavFiles[0];
+                              const res = await api.sendToVault(target.path, dbData.sampleVaultPath, selectedProject.name);
+                              if (res.success) {
+                                alert('Copied to Sample Vault!');
+                              } else {
+                                alert('Failed to copy: ' + res.error);
+                              }
+                            }
+                          }}
+                        >
+                          <Disc size={16} />
+                        </button>
+                      </div>
                     </>
                   ) : (
                     <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', textAlign: 'center' }}>
@@ -849,6 +1030,110 @@ function App() {
                   )}
                 </div>
 
+                {/* Moodboard */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Moodboard</div>
+                    <button aria-label="Add Image" className="action-btn" style={{ padding: '4px' }} onClick={async () => {
+                      if (api) {
+                        const res = await api.addMoodboardImage(selectedProject.path);
+                        if (res.success) {
+                          await loadData();
+                        }
+                      }
+                    }}>
+                      <Plus size={14} />
+                    </button>
+                  </div>
+                  {selectedProject.moodboardImages && selectedProject.moodboardImages.length > 0 ? (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+                      {selectedProject.moodboardImages.map((imgPath, idx) => (
+                        <div key={idx} style={{ 
+                          width: '100%', paddingBottom: '100%', position: 'relative', 
+                          borderRadius: '8px', overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.3)' 
+                        }}>
+                          <img 
+                            src={`file://${imgPath}`} 
+                            style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }} 
+                            alt="Moodboard" 
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', textAlign: 'center' }}>
+                      Click + to add inspiration images
+                    </div>
+                  )}
+                </div>
+
+                {/* Milestones */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Milestones</div>
+                    <button aria-label="Save Milestone" className="action-btn" style={{ padding: '4px' }} onClick={async () => {
+                      const note = prompt("Enter a short note for this milestone (e.g. 'Good vocal arrangement'):");
+                      if (note && api) {
+                        const wavPath = selectedProject.wavFiles && selectedProject.wavFiles.length > 0 ? selectedProject.wavFiles[0].path : null;
+                        const res = await api.saveMilestone(selectedProject.path, note, wavPath);
+                        if (res.success) {
+                          await loadData();
+                        } else {
+                          alert('Failed to save milestone: ' + res.error);
+                        }
+                      }
+                    }}>
+                      <Plus size={14} />
+                    </button>
+                  </div>
+                  
+                  {selectedProject.milestones && selectedProject.milestones.length > 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      {selectedProject.milestones.map((ms, idx) => (
+                        <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '8px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span style={{ fontSize: '13px', fontWeight: 'bold' }}>{ms.note}</span>
+                            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                              {new Date(ms.timestamp).toLocaleDateString()}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+                            {ms.hasAudio && (
+                              <button className="button" style={{ flex: 1, padding: '4px 8px', fontSize: '12px' }} onClick={(e) => {
+                                e.stopPropagation();
+                                const bouncePath = `${selectedProject.path}/.kshmr/milestones/${ms.id}/bounce.wav`;
+                                togglePlay(bouncePath, `${ms.note} Audio`);
+                              }}>
+                                <Play size={12} /> Play
+                              </button>
+                            )}
+                            <button className="button" style={{ flex: 1, padding: '4px 8px', fontSize: '12px', background: 'rgba(255,255,255,0.1)' }} onClick={async (e) => {
+                              e.stopPropagation();
+                              if (confirm(`Are you sure you want to restore this milestone? Your current project file will be backed up.`)) {
+                                if (api) {
+                                  const res = await api.restoreMilestone(selectedProject.path, ms.id);
+                                  if (res.success) {
+                                    alert('Milestone restored!');
+                                    await loadData();
+                                  } else {
+                                    alert('Failed to restore: ' + res.error);
+                                  }
+                                }
+                              }
+                            }}>
+                              <SkipBack size={12} /> Restore
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', textAlign: 'center' }}>
+                      No milestones saved. Click + to version control your project.
+                    </div>
+                  )}
+                </div>
+
                 {/* Project Files */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
                   <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -868,6 +1153,42 @@ function App() {
                     ))}
                   </div>
                 </div>
+
+                {selectedProject.type === 'fl-studio' && (
+                  <button 
+                    className="button primary" 
+                    style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
+                    disabled={isRendering[selectedProject.id]}
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      if (!api || isRendering[selectedProject.id]) return;
+                      const flpFile = selectedProject.projectFiles?.find(f => f.name.toLowerCase().endsWith('.flp'));
+                      if (!flpFile) {
+                        alert("Could not find the .flp file in this project folder.");
+                        return;
+                      }
+
+                      setIsRendering(prev => ({ ...prev, [selectedProject.id]: true }));
+                      
+                      const result = await api.renderFLProject(flpFile.path);
+                      if (result.success) {
+                        // Re-scan to pick up the new FLAC file
+                        await loadData();
+                      } else {
+                        console.error("Render failed:", result.error);
+                        alert("Failed to render FLP. Please check console for details.");
+                      }
+                      
+                      setIsRendering(prev => ({ ...prev, [selectedProject.id]: false }));
+                    }}
+                  >
+                    {isRendering[selectedProject.id] ? (
+                      <><span className="spinner" style={{ marginRight: '8px' }}>⏳</span> Rendering to FLAC...</>
+                    ) : (
+                      <><Disc size={16} fill="currentColor" style={{ marginRight: '8px' }} /> Export to FLAC</>
+                    )}
+                  </button>
+                )}
 
                 <button 
                   className="button" 
