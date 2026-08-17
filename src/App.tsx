@@ -21,6 +21,12 @@ export interface ArtistProfile {
   bannerValue: string;
 }
 
+export interface AudioState {
+  path: string;
+  name: string;
+  forcePlay?: boolean;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -104,7 +110,7 @@ function App() {
   const [milestoneNote, setMilestoneNote] = useState('');
   
   // Audio Player State
-  const [currentAudio, setCurrentAudio] = useState<{ path: string; name: string } | null>(null);
+  const [currentAudio, setCurrentAudio] = useState<AudioState | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   // The autoPlay state is now derived from dbData.autoPlayAudio !== false
   const [audioTime, setAudioTime] = useState(0);
@@ -219,7 +225,7 @@ function App() {
     if (wavesurfer.current && currentAudio) {
       wavesurfer.current.load(`file://${currentAudio.path}`);
       wavesurfer.current.once('ready', () => {
-        if (dbData.autoPlayAudio !== false) {
+        if (currentAudio.forcePlay || dbData.autoPlayAudio !== false) {
           wavesurfer.current?.play();
         }
       });
@@ -431,10 +437,9 @@ function App() {
     setSelectedProjectId(project.id);
     setIsRightSidebarOpen(true);
     setIsRenaming(false);
-    if (dbData.autoPlayAudio !== false && project.wavFiles && project.wavFiles.length > 0) {
-      // Auto play the most recent bounce
+    if (project.wavFiles && project.wavFiles.length > 0) {
       const latestBounce = project.wavFiles[0];
-      setCurrentAudio({ path: latestBounce.path, name: latestBounce.name });
+      setCurrentAudio({ path: latestBounce.path, name: latestBounce.name, forcePlay: dbData.autoPlayAudio !== false });
     }
   };
 
@@ -442,7 +447,7 @@ function App() {
     if (currentAudio?.path === audioPath) {
       wavesurfer.current?.playPause();
     } else {
-      setCurrentAudio({ path: audioPath, name: audioName });
+      setCurrentAudio({ path: audioPath, name: audioName, forcePlay: true });
     }
   };
 
@@ -1022,11 +1027,12 @@ function App() {
                           className="button primary" 
                           style={{ flex: 1, justifyContent: 'center', padding: '12px' }}
                           onClick={() => {
-                            const target = currentAudio || selectedProject.wavFiles[0];
+                            const isCurrentProjectAudio = selectedProject.wavFiles.some(w => w.path === currentAudio?.path);
+                            const target = isCurrentProjectAudio && currentAudio ? currentAudio : selectedProject.wavFiles[0];
                             togglePlay(target.path, target.name);
                           }}
                         >
-                          {isPlaying && (currentAudio?.path === selectedProject.wavFiles[0].path || currentAudio) ? <><Pause size={16} fill="currentColor" /> Pause</> : <><Play size={16} fill="currentColor" /> Play</>}
+                          {isPlaying && selectedProject.wavFiles.some(w => w.path === currentAudio?.path) ? <><Pause size={16} fill="currentColor" /> Pause</> : <><Play size={16} fill="currentColor" /> Play</>}
                         </button>
                         <button 
                           className="button" 
