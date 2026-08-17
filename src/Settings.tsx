@@ -62,7 +62,7 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
-        transition={{ type: 'spring', bounce: 0, duration: 0.4 }}
+        transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
         style={{
           width: '700px', height: '500px',
           backgroundColor: 'rgba(30, 41, 59, 0.65)',

@@ -99,6 +99,8 @@ function App() {
   const [isRendering, setIsRendering] = useState<Record<string, boolean>>({});
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState('');
+  const [showingMilestoneInput, setShowingMilestoneInput] = useState(false);
+  const [milestoneNote, setMilestoneNote] = useState('');
   
   // Audio Player State
   const [currentAudio, setCurrentAudio] = useState<{ path: string; name: string } | null>(null);
@@ -713,7 +715,7 @@ function App() {
                 </div>
                 
                 <AnimatePresence>
-                  {filteredProjects.map(project => {
+                  {filteredProjects.map((project, index) => {
                     const dbInfo = dbData.projects[project.id] || {};
                     const statusClass = dbInfo.status === 'Active' ? 'active' : dbInfo.status === 'Done' ? 'done' : 'none';
                     const relativeTime = getRelativeTime(project.lastModified);
@@ -724,9 +726,9 @@ function App() {
                     return (
                       <motion.div 
                         layout
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0, transition: { delay: Math.min(index * 0.03, 0.5), duration: 0.2, ease: "easeOut" } }}
+                        exit={{ opacity: 0, y: -8, transition: { duration: 0.15, ease: "easeIn" } }}
                         key={project.id} 
                         className={`table-row ${selectedProjectId === project.id ? 'active-row' : ''}`}
                         onClick={() => handleProjectSelect(project)}
@@ -854,7 +856,7 @@ function App() {
               initial={{ width: 0, opacity: 0 }}
               animate={{ width: 320, opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
-              transition={{ type: 'spring', bounce: 0, duration: 0.4 }}
+              transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
               className="sidebar"
               style={{ overflowX: 'hidden' }}
             >
@@ -1071,21 +1073,42 @@ function App() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Milestones</div>
-                    <button aria-label="Save Milestone" className="action-btn" style={{ padding: '4px' }} onClick={async () => {
-                      const note = prompt("Enter a short note for this milestone (e.g. 'Good vocal arrangement'):");
-                      if (note && api) {
-                        const wavPath = selectedProject.wavFiles && selectedProject.wavFiles.length > 0 ? selectedProject.wavFiles[0].path : null;
-                        const res = await api.saveMilestone(selectedProject.path, note, wavPath);
-                        if (res.success) {
-                          await loadData();
-                        } else {
-                          alert('Failed to save milestone: ' + res.error);
-                        }
-                      }
+                    <button aria-label="Save Milestone" className="action-btn" style={{ padding: '4px' }} onClick={() => {
+                      setShowingMilestoneInput(!showingMilestoneInput);
+                      setMilestoneNote('');
                     }}>
                       <Plus size={14} />
                     </button>
                   </div>
+                  
+                  {showingMilestoneInput && (
+                    <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
+                      <input 
+                        autoFocus
+                        className="input"
+                        style={{ flex: 1, padding: '6px 8px', fontSize: '12px', background: 'rgba(0,0,0,0.3)', border: '1px solid var(--glass-border)' }}
+                        placeholder="Milestone note... (Enter to save)"
+                        value={milestoneNote}
+                        onChange={e => setMilestoneNote(e.target.value)}
+                        onKeyDown={async e => {
+                          if (e.key === 'Enter' && milestoneNote.trim() && api) {
+                            const wavPath = selectedProject.wavFiles && selectedProject.wavFiles.length > 0 ? selectedProject.wavFiles[0].path : null;
+                            const res = await api.saveMilestone(selectedProject.path, milestoneNote.trim(), wavPath);
+                            if (res.success) {
+                              setShowingMilestoneInput(false);
+                              setMilestoneNote('');
+                              await loadData();
+                            } else {
+                              alert('Failed to save milestone: ' + res.error);
+                            }
+                          } else if (e.key === 'Escape') {
+                            setShowingMilestoneInput(false);
+                            setMilestoneNote('');
+                          }
+                        }}
+                      />
+                    </div>
+                  )}
                   
                   {selectedProject.milestones && selectedProject.milestones.length > 0 ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>

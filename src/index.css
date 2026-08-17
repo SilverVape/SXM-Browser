@@ -18,6 +18,11 @@
   --glass-border: rgba(255, 255, 255, 0.15);
   --surface: rgba(30, 41, 59, 0.9);
   --surface-hover: rgba(51, 65, 85, 0.9);
+
+  /* Emil Kowalski Easing Tokens */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 * {
@@ -197,7 +202,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .button:active {
   transform: scale(0.97);
-  transition: transform 100ms ease-out;
+  transition: transform 160ms var(--ease-out), filter 200ms ease, opacity 200ms ease;
 }
 
 /* Inputs */
@@ -293,13 +298,17 @@ h1, h2, h3, h4, h5, h6 {
   align-items: center;
   padding: 8px 16px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.02);
-  transition: background-color 0.1s;
+  transition: background-color 0.1s, transform 160ms var(--ease-out);
   cursor: pointer;
   font-size: 13px;
 }
 
 .table-row:hover {
   background: rgba(255, 255, 255, 0.03);
+}
+
+.table-row:active {
+  transform: scale(0.98);
 }
 
 .table-row.active-row {
@@ -409,12 +418,12 @@ h1, h2, h3, h4, h5, h6 {
   border: none;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 6px;
-  border-radius: 6px;
+  border-radius: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.2s;
+  padding: 4px;
+  transition: transform 160ms var(--ease-out), background-color 200ms var(--ease-out);
 }
 
 .action-btn:hover {
@@ -424,7 +433,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .action-btn:active {
   transform: scale(0.97);
-  transition: transform 100ms ease-out;
+  transition: transform 160ms var(--ease-out);
 }
 
 .action-btn.heart.active {
@@ -474,7 +483,7 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--text-muted);
   font-size: 14px;
   font-weight: 500;
-  transition: background-color 0.2s;
+  transition: background-color 0.2s, transform 160ms var(--ease-out);
   border: 1px solid transparent;
 }
 

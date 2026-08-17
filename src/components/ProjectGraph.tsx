@@ -180,6 +180,13 @@ export const ProjectGraph: React.FC<ProjectGraphProps> = ({ projects, onProjectC
         linkWidth={1}
         backgroundColor="transparent"
       />
+      {/* Edge Gradient Overlay */}
+      <div style={{
+        position: 'absolute',
+        top: 0, left: 0, right: 0, bottom: 0,
+        pointerEvents: 'none',
+        background: 'radial-gradient(ellipse at center, transparent 70%, var(--bg-color) 100%)'
+      }} />
       <div style={{ position: 'absolute', top: 20, left: 20, pointerEvents: 'none' }}>
         <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '24px' }}>Project Mind Map</h2>
         <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginTop: 4 }}>
