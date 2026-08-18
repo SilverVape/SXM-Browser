@@ -1291,7 +1291,7 @@ function App() {
                                 <button className="button" style={{ flex: 1, padding: '4px 8px', fontSize: '12px' }} onClick={(e) => {
                                   e.stopPropagation();
                                   setCompareAB(null);
-                                  const bouncePath = `${selectedProject.path}/.kshmr/milestones/${ms.id}/bounce.wav`;
+                                  const bouncePath = `${selectedProject.path}/.sxm/milestones/${ms.id}/bounce.wav`;
                                   togglePlay(bouncePath, `${ms.note} Audio`);
                                 }}>
                                   <Play size={12} /> Play
@@ -1299,7 +1299,7 @@ function App() {
                                 {selectedProject.wavFiles && selectedProject.wavFiles.length > 0 && (
                                   <button className="button primary" style={{ flex: 1, padding: '4px 8px', fontSize: '12px', background: 'var(--accent)' }} onClick={(e) => {
                                     e.stopPropagation();
-                                    const msBouncePath = `${selectedProject.path}/.kshmr/milestones/${ms.id}/bounce.wav`;
+                                    const msBouncePath = `${selectedProject.path}/.sxm/milestones/${ms.id}/bounce.wav`;
                                     const latestBounce = selectedProject.wavFiles[0];
                                     
                                     setCurrentAudio({ path: latestBounce.path, name: latestBounce.name, forcePlay: true });

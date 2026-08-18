@@ -100,8 +100,15 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   
+  // Database migration
+  const oldDbPath = path.join(app.getPath('userData'), 'kshmr-db.json');
+  const dbPath = path.join(app.getPath('userData'), 'sxm-db.json');
+  
+  if (fs.existsSync(oldDbPath) && !fs.existsSync(dbPath)) {
+    fs.renameSync(oldDbPath, dbPath);
+  }
+
   // Start watcher using saved db path if available
-  const dbPath = path.join(app.getPath('userData'), 'kshmr-db.json');
   if (fs.existsSync(dbPath)) {
     const data = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
     const paths = data.scanPaths && data.scanPaths.length > 0 ? data.scanPaths : (data.projectsDir ? [data.projectsDir] : []);
@@ -220,7 +227,7 @@ async function processMetadataQueue() {
   if (isProcessingQueue || metadataQueue.length === 0) return;
   isProcessingQueue = true;
   
-  const dbPath = path.join(app.getPath('userData'), 'kshmr-db.json');
+  const dbPath = path.join(app.getPath('userData'), 'sxm-db.json');
   const cachePath = path.join(app.getPath('userData'), 'bpmCache.json');
 
   while (metadataQueue.length > 0) {
@@ -319,7 +326,7 @@ ipcMain.handle('add-moodboard-image', async (event, projectPath) => {
     
     const fs = require('fs').promises;
     const path = require('path');
-    const moodboardPath = path.join(projectPath, '.kshmr', 'moodboard');
+    const moodboardPath = path.join(projectPath, '.sxm', 'moodboard');
     
     try { await fs.access(moodboardPath); } 
     catch { await fs.mkdir(moodboardPath, { recursive: true }); }
@@ -346,7 +353,7 @@ ipcMain.handle('save-milestone', async (event, projectPath, note, sourceWav) => 
     if (!projFile) return { success: false, error: 'No project file found' };
     
     const timestamp = Date.now().toString();
-    const milestonesDir = path.join(projectPath, '.kshmr', 'milestones');
+    const milestonesDir = path.join(projectPath, '.sxm', 'milestones');
     const milestoneDir = path.join(milestonesDir, timestamp);
     
     await fs.mkdir(milestoneDir, { recursive: true });
@@ -398,7 +405,7 @@ ipcMain.handle('restore-milestone', async (event, projectPath, milestoneId) => {
     const path = require('path');
     const fsSync = require('fs');
     
-    const milestonesDir = path.join(projectPath, '.kshmr', 'milestones');
+    const milestonesDir = path.join(projectPath, '.sxm', 'milestones');
     const manifestPath = path.join(milestonesDir, 'manifest.json');
     const data = await fs.readFile(manifestPath, 'utf8');
     const manifest = JSON.parse(data);
@@ -471,7 +478,7 @@ ipcMain.handle('scan-projects', async (event, dirPaths) => {
 });
 
 ipcMain.handle('get-db-data', () => {
-  const dbPath = path.join(app.getPath('userData'), 'kshmr-db.json');
+  const dbPath = path.join(app.getPath('userData'), 'sxm-db.json');
   if (fs.existsSync(dbPath)) {
     return JSON.parse(fs.readFileSync(dbPath, 'utf8'));
   }
@@ -479,7 +486,7 @@ ipcMain.handle('get-db-data', () => {
 });
 
 ipcMain.handle('save-db-data', (event, data) => {
-  const dbPath = path.join(app.getPath('userData'), 'kshmr-db.json');
+  const dbPath = path.join(app.getPath('userData'), 'sxm-db.json');
   fs.writeFileSync(dbPath, JSON.stringify(data, null, 2), 'utf8');
   return true;
 });

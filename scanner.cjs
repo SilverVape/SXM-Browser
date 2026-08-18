@@ -42,7 +42,7 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
               if (bs) projectFiles.push({ name: bf, path: path.join(fullPath, bf), modified: bs.mtimeMs });
             }
           }
-        } else if (file !== 'node_modules' && file !== '.git' && file !== '.kshmr') {
+        } else if (file !== 'node_modules' && file !== '.git' && file !== '.sxm') {
           subDirs.push(fullPath);
         }
       } else if (file.endsWith('.als') || file.endsWith('.flp')) {
@@ -118,10 +118,10 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
         // We do not await analyzeAudioFile here anymore to prevent blocking.
         const wavFiles = await findAudioFiles(dir);
 
-        // Sub-directory for .kshmr isolation if there are multiple distinct projects in this folder
+        // Sub-directory for .sxm isolation if there are multiple distinct projects in this folder
         const isSingleProject = mainProjectFiles.length === 1;
         const fileBase = path.basename(pFile.name, path.extname(pFile.name));
-        const kshmrBasePath = isSingleProject ? path.join(dir, '.kshmr') : path.join(dir, '.kshmr', fileBase);
+        const kshmrBasePath = isSingleProject ? path.join(dir, '.sxm') : path.join(dir, '.sxm', fileBase);
 
         // Look for moodboard images
         let moodboardImages = [];
@@ -243,10 +243,10 @@ async function extractFLPBPM(flpPath) {
 
 async function analyzeAudioFile(projectDir, wavPath, lastModified) {
   try {
-    const kshmrDir = path.join(projectDir, '.kshmr');
+    const kshmrDir = path.join(projectDir, '.sxm');
     const cachePath = path.join(kshmrDir, 'audioCache.json');
     
-    // Ensure .kshmr dir exists
+    // Ensure .sxm dir exists
     if (!fs.existsSync(kshmrDir)) {
       await fsPromises.mkdir(kshmrDir, { recursive: true });
     }

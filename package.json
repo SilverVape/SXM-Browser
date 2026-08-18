@@ -1,5 +1,5 @@
 {
-  "name": "kshmr-browser",
+  "name": "sxm-browser",
   "private": true,
   "version": "0.0.0",
   "main": "main.cjs",
@@ -13,7 +13,7 @@
     "preview": "vite preview"
   },
   "build": {
-    "appId": "com.kshmr.browser",
+    "appId": "com.sxm.browser",
     "productName": "SXM Browser",
     "asar": false,
     "directories": {
