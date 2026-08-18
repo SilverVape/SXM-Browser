@@ -13,7 +13,7 @@ interface DashboardProps {
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjectClick, updateArtistProfile }) => {
-  const { activityData, currentStreak, longestStreak } = useMemo(() => {
+  const { activityData, currentStreak, longestStreak, analytics } = useMemo(() => {
     const activityMap: Record<string, number> = {};
     const oneYearAgo = subYears(new Date(), 1);
 
@@ -84,8 +84,38 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
         });
     }
 
-    return { activityData: calendarData, currentStreak, longestStreak };
-  }, [projects]);
+    let doneCount = 0;
+    const keyCounts: Record<string, number> = {};
+    const bpmCounts: Record<string, number> = {};
+    let totalSessions = 0;
+
+    projects.forEach(p => {
+      if (dbData.projects[p.id]?.status === 'Done') doneCount++;
+      
+      const key = dbData.projects[p.id]?.key || p.detectedKey;
+      if (key) keyCounts[key] = (keyCounts[key] || 0) + 1;
+
+      const bpm = p.bpm;
+      if (bpm) bpmCounts[bpm] = (bpmCounts[bpm] || 0) + 1;
+
+      const backupCount = p.projectFiles?.length || 1;
+      const milestoneCount = p.milestones?.length || 0;
+      totalSessions += backupCount + milestoneCount;
+    });
+
+    const completionRate = projects.length > 0 ? Math.round((doneCount / projects.length) * 100) : 0;
+    const mostUsedKey = Object.entries(keyCounts).sort((a,b) => b[1] - a[1])[0]?.[0] || '-';
+    const mostUsedBPM = Object.entries(bpmCounts).sort((a,b) => b[1] - a[1])[0]?.[0] || '-';
+
+    const analytics = {
+      completionRate,
+      mostUsedKey,
+      mostUsedBPM,
+      totalSessions
+    };
+
+    return { activityData: calendarData, currentStreak, longestStreak, analytics };
+  }, [projects, dbData.projects]);
 
   const activeProjects = projects.filter(p => dbData.projects[p.id]?.status === 'Active');
   const doneProjects = projects.filter(p => dbData.projects[p.id]?.status === 'Done');
@@ -237,6 +267,30 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
           <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#ff5555' }}>
             {currentStreak} <span style={{ fontSize: '18px', color: 'var(--text-muted)', fontWeight: 'normal' }}>/ {longestStreak} days</span>
           </div>
+        </div>
+        <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+          <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+            <span style={{ fontSize: '16px' }}>📊</span> Completion Rate
+          </div>
+          <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--health-green)' }}>{analytics.completionRate}%</div>
+        </div>
+        <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+          <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+            <span style={{ fontSize: '16px' }}>🎹</span> Signature Key
+          </div>
+          <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#bd93f9' }}>{analytics.mostUsedKey}</div>
+        </div>
+        <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+          <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+            <span style={{ fontSize: '16px' }}>🥁</span> Signature BPM
+          </div>
+          <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#ff79c6' }}>{analytics.mostUsedBPM}</div>
+        </div>
+        <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+          <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+            <span style={{ fontSize: '16px' }}>💽</span> Total Sessions
+          </div>
+          <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#f1fa8c' }}>{analytics.totalSessions}</div>
         </div>
       </div>
 

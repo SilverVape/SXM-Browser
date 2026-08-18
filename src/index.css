@@ -817,3 +817,6 @@ h1, h2, h3, h4, h5, h6 {
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
   font-size: 12px;
 }
+
+.marker-dot:hover .marker-tooltip { opacity: 1 !important; pointer-events: auto !important; }
+

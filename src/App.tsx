@@ -57,6 +57,17 @@ interface Collection {
   lastModified?: number;
 }
 
+export interface AudioMarker {
+  time: number;
+  text: string;
+}
+
+export interface CompareABState {
+  milestoneAudioPath: string;
+  milestoneName: string;
+  activeTrack: 'A' | 'B';
+}
+
 export interface DbData {
   projectsDir?: string;
   scanPaths?: string[];
@@ -73,6 +84,7 @@ export interface DbData {
     status: string;
     colorTag: string;
     plays?: number;
+    markers?: Record<string, AudioMarker[]>;
     opens?: number;
     key?: string;
     energy?: 'Low' | 'Medium' | 'High';
@@ -116,8 +128,12 @@ function App() {
   const [audioTime, setAudioTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const [volume, setVolume] = useState(1);
+  const [newMarkerTime, setNewMarkerTime] = useState<number | null>(null);
+  const [newMarkerText, setNewMarkerText] = useState('');
+  const [compareAB, setCompareAB] = useState<CompareABState | null>(null);
   const waveformRef = React.useRef<HTMLDivElement>(null);
   const wavesurfer = React.useRef<WaveSurfer | null>(null);
+  const compareAudioRef = React.useRef<HTMLAudioElement>(null);
   
   // Note that electronAPI is exposed via preload script
   const api = (window as any).electronAPI;
@@ -210,10 +226,25 @@ function App() {
         normalize: true,
       });
 
-      wavesurfer.current.on('play', () => setIsPlaying(true));
-      wavesurfer.current.on('pause', () => setIsPlaying(false));
+      wavesurfer.current.on('play', () => {
+        setIsPlaying(true);
+        if (compareAudioRef.current && compareABRef.current) {
+          compareAudioRef.current.play().catch(e => console.error(e));
+        }
+      });
+      wavesurfer.current.on('pause', () => {
+        setIsPlaying(false);
+        if (compareAudioRef.current && compareABRef.current) {
+          compareAudioRef.current.pause();
+        }
+      });
       wavesurfer.current.on('finish', () => setIsPlaying(false));
       wavesurfer.current.on('timeupdate', (currentTime) => setAudioTime(currentTime));
+      wavesurfer.current.on('seeking', (currentTime) => {
+        if (compareAudioRef.current && compareABRef.current) {
+          compareAudioRef.current.currentTime = currentTime;
+        }
+      });
       wavesurfer.current.on('ready', (duration) => {
         setAudioDuration(duration);
       });
@@ -232,12 +263,38 @@ function App() {
     }
   }, [currentAudio, dbData.autoPlayAudio]);
 
-  // Handle volume changes
+  const compareABRef = React.useRef(compareAB);
+  useEffect(() => { 
+    compareABRef.current = compareAB; 
+  }, [compareAB]);
+
+  // Handle hidden compare audio source and volume
   useEffect(() => {
-    if (wavesurfer.current) {
-      wavesurfer.current.setVolume(volume);
+    if (compareAB && compareAudioRef.current) {
+      if (!compareAudioRef.current.src.endsWith(compareAB.milestoneAudioPath)) {
+        compareAudioRef.current.src = `file://${compareAB.milestoneAudioPath}`;
+        if (wavesurfer.current) {
+          compareAudioRef.current.currentTime = wavesurfer.current.getCurrentTime();
+        }
+        if (isPlaying) {
+          compareAudioRef.current.play().catch(console.error);
+        }
+      }
+      compareAudioRef.current.volume = compareAB.activeTrack === 'B' ? volume : 0;
+      if (wavesurfer.current) {
+        wavesurfer.current.setVolume(compareAB.activeTrack === 'A' ? volume : 0);
+      }
+    } else {
+      if (compareAudioRef.current) {
+        compareAudioRef.current.volume = 0;
+        compareAudioRef.current.pause();
+      }
+      if (wavesurfer.current) {
+        wavesurfer.current.setVolume(volume);
+      }
     }
-  }, [volume]);
+  }, [compareAB, volume, isPlaying]);
+
 
 
   const handleSelectTheme = (themeName: string) => {
@@ -1236,13 +1293,32 @@ function App() {
                           </div>
                           <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
                             {ms.hasAudio && (
-                              <button className="button" style={{ flex: 1, padding: '4px 8px', fontSize: '12px' }} onClick={(e) => {
-                                e.stopPropagation();
-                                const bouncePath = `${selectedProject.path}/.kshmr/milestones/${ms.id}/bounce.wav`;
-                                togglePlay(bouncePath, `${ms.note} Audio`);
-                              }}>
-                                <Play size={12} /> Play
-                              </button>
+                              <>
+                                <button className="button" style={{ flex: 1, padding: '4px 8px', fontSize: '12px' }} onClick={(e) => {
+                                  e.stopPropagation();
+                                  setCompareAB(null);
+                                  const bouncePath = `${selectedProject.path}/.kshmr/milestones/${ms.id}/bounce.wav`;
+                                  togglePlay(bouncePath, `${ms.note} Audio`);
+                                }}>
+                                  <Play size={12} /> Play
+                                </button>
+                                {selectedProject.wavFiles && selectedProject.wavFiles.length > 0 && (
+                                  <button className="button primary" style={{ flex: 1, padding: '4px 8px', fontSize: '12px', background: 'var(--accent)' }} onClick={(e) => {
+                                    e.stopPropagation();
+                                    const msBouncePath = `${selectedProject.path}/.kshmr/milestones/${ms.id}/bounce.wav`;
+                                    const latestBounce = selectedProject.wavFiles[0];
+                                    
+                                    setCurrentAudio({ path: latestBounce.path, name: latestBounce.name, forcePlay: true });
+                                    setCompareAB({
+                                      milestoneAudioPath: msBouncePath,
+                                      milestoneName: ms.note,
+                                      activeTrack: 'A'
+                                    });
+                                  }}>
+                                    Compare A/B
+                                  </button>
+                                )}
+                              </>
                             )}
                             <button className="button" style={{ flex: 1, padding: '4px 8px', fontSize: '12px', background: 'rgba(255,255,255,0.1)' }} onClick={async (e) => {
                               e.stopPropagation();
@@ -1351,6 +1427,32 @@ function App() {
             {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" style={{ marginLeft: 3 }} />}
           </button>
           <button aria-label="Next Song" className="action-btn" onClick={playNext}><SkipForward size={18} fill="currentColor" /></button>
+          {compareAB && (
+            <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(0,0,0,0.4)', borderRadius: '20px', padding: '4px', gap: '4px' }}>
+              <button 
+                className={`button ${compareAB.activeTrack === 'A' ? 'primary' : ''}`}
+                style={{ padding: '4px 12px', fontSize: '12px', borderRadius: '16px', background: compareAB.activeTrack === 'A' ? 'var(--accent)' : 'transparent', border: 'none' }}
+                onClick={() => setCompareAB({ ...compareAB, activeTrack: 'A' })}
+              >
+                Current Mix
+              </button>
+              <button 
+                className={`button ${compareAB.activeTrack === 'B' ? 'primary' : ''}`}
+                style={{ padding: '4px 12px', fontSize: '12px', borderRadius: '16px', background: compareAB.activeTrack === 'B' ? '#f59e0b' : 'transparent', border: 'none' }}
+                onClick={() => setCompareAB({ ...compareAB, activeTrack: 'B' })}
+              >
+                {compareAB.milestoneName}
+              </button>
+              <button 
+                className="action-btn"
+                style={{ padding: '4px', marginLeft: '4px' }}
+                onClick={() => setCompareAB(null)}
+                title="Close Comparison"
+              >
+                <Network size={14} />
+              </button>
+            </div>
+          )}
           <button aria-label="Settings" className="action-btn" style={{ marginLeft: '12px' }} onClick={() => setIsSettingsOpen(true)}><Settings size={18} /></button>
         </div>
 
@@ -1360,7 +1462,134 @@ function App() {
         </div>
 
         {/* Wavesurfer Container */}
-        <div className="player-waveform" ref={waveformRef} style={{ background: 'transparent' }}></div>
+        <div style={{ flex: 1, position: 'relative', overflow: 'visible', margin: '0 12px' }}>
+          <div 
+            className="player-waveform" 
+            ref={waveformRef} 
+            style={{ background: 'transparent', height: '100%', cursor: 'pointer' }}
+            onClick={(e) => {
+              if (e.shiftKey && wavesurfer.current && audioDuration > 0) {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const percentage = Math.max(0, Math.min(1, x / rect.width));
+                const time = percentage * audioDuration;
+                setNewMarkerTime(time);
+                setNewMarkerText('');
+              }
+            }}
+          ></div>
+
+          {/* Markers Layer */}
+          {(() => {
+            const playingProject = projects.find(p => p.wavFiles?.some(w => w.path === currentAudio?.path));
+            const playingProjectId = playingProject?.id;
+            const markers = playingProjectId && currentAudio ? dbData.projects[playingProjectId]?.markers?.[currentAudio.path] || [] : [];
+            
+            return (
+              <>
+                {markers.map((marker, idx) => {
+                  const leftPct = (marker.time / audioDuration) * 100;
+                  return (
+                    <div 
+                      key={idx}
+                      className="marker-dot group"
+                      style={{
+                        position: 'absolute',
+                        left: `${leftPct}%`,
+                        bottom: '0',
+                        width: '8px',
+                        height: '8px',
+                        marginLeft: '-4px',
+                        background: 'var(--accent)',
+                        borderRadius: '50%',
+                        cursor: 'pointer',
+                        zIndex: 10
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        wavesurfer.current?.seekTo(marker.time / audioDuration);
+                      }}
+                    >
+                      <div className="marker-tooltip" style={{
+                        position: 'absolute',
+                        bottom: '12px',
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        background: 'rgba(0,0,0,0.8)',
+                        color: '#fff',
+                        padding: '4px 8px',
+                        borderRadius: '4px',
+                        fontSize: '11px',
+                        whiteSpace: 'nowrap',
+                        opacity: 0,
+                        pointerEvents: 'none',
+                        transition: 'opacity 0.2s',
+                        zIndex: 30
+                      }}>
+                        {marker.text}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {/* New Marker Input */}
+                {newMarkerTime !== null && playingProjectId && currentAudio && (
+                  <div style={{
+                    position: 'absolute',
+                    left: `${(newMarkerTime / audioDuration) * 100}%`,
+                    bottom: '12px',
+                    transform: 'translateX(-50%)',
+                    zIndex: 20,
+                    background: 'rgba(0,0,0,0.9)',
+                    padding: '6px',
+                    borderRadius: '6px',
+                    border: '1px solid var(--accent)',
+                    display: 'flex',
+                    gap: '4px'
+                  }}>
+                    <input 
+                      autoFocus
+                      className="input"
+                      style={{ fontSize: '11px', padding: '2px 6px', width: '120px' }}
+                      placeholder="Note... (Enter to save)"
+                      value={newMarkerText}
+                      onChange={(e) => setNewMarkerText(e.target.value)}
+                      onKeyDown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === 'Enter' && newMarkerText.trim()) {
+                          const projectData = dbData.projects[playingProjectId] || { active: false, hidden: false, status: '', colorTag: '', heart: false };
+                          const projectMarkers = projectData.markers || {};
+                          const trackMarkers = projectMarkers[currentAudio.path] || [];
+                          
+                          const newMarker = { time: newMarkerTime, text: newMarkerText.trim() };
+                          const updatedMarkers = { ...projectMarkers, [currentAudio.path]: [...trackMarkers, newMarker] };
+                          
+                          const updatedDb = {
+                            ...dbData,
+                            projects: {
+                              ...dbData.projects,
+                              [playingProjectId]: {
+                                ...projectData,
+                                markers: updatedMarkers
+                              }
+                            }
+                          };
+                          
+                          setDbData(updatedDb);
+                          saveDb(updatedDb);
+                          setNewMarkerTime(null);
+                        } else if (e.key === 'Escape') {
+                          setNewMarkerTime(null);
+                        }
+                      }}
+                      onBlur={() => setNewMarkerTime(null)}
+                    />
+                  </div>
+                )}
+              </>
+            );
+          })()}
+        </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginLeft: '12px' }}>
           <button aria-label="Toggle Mute" className="action-btn" style={{ padding: 0 }} onClick={() => setVolume(volume === 0 ? 1 : 0)}>
@@ -1389,6 +1618,7 @@ function App() {
           />
         )}
       </AnimatePresence>
+      <audio ref={compareAudioRef} style={{ display: 'none' }} />
     </div>
   );
 }
