@@ -15,6 +15,7 @@
   "build": {
     "appId": "com.kshmr.browser",
     "productName": "SXM Browser",
+    "asar": false,
     "directories": {
       "output": "release"
     },
@@ -29,7 +30,9 @@
       "scanner.cjs",
       "mailer.cjs",
       "package.json",
-      "flp_parser.py"
+      "flp_parser.py",
+      "analyze_audio.py",
+      "venv/**/*"
     ]
   },
   "dependencies": {
