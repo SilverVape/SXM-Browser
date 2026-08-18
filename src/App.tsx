@@ -178,7 +178,7 @@ function App() {
       }
       
       if (api.onMetadataUpdated) {
-        unsubMetadataUpdated = api.onMetadataUpdated((updatedProject) => {
+        unsubMetadataUpdated = api.onMetadataUpdated((updatedProject: any) => {
           setProjects(prev => prev.map(proj => 
             proj.id === updatedProject.id ? { ...proj, ...updatedProject } : proj
           ));
