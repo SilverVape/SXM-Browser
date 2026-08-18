@@ -871,11 +871,11 @@ function App() {
                         
                         {/* Name */}
                         <div className="project-info" style={{ minWidth: 0 }}>
-                          <div className={`project-title ${dbInfo.hidden || privacyMode ? 'privacy-blur' : ''}`} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <div className={`project-title ${dbInfo.hidden || privacyMode ? 'privacy-blur' : ''}`} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={project.name}>
                             {project.name}
                           </div>
                           <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                            <div style={{ fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <div style={{ fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={project.topFolder}>
                               {project.topFolder}
                             </div>
                             {(project.tags && project.tags.length > 0) || project.detectedKey || project.detectedEnergy || dbData.projects[project.id]?.key || dbData.projects[project.id]?.energy ? (
