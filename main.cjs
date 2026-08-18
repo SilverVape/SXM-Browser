@@ -94,7 +94,7 @@ function createTray() {
 }
 
 const { startWatcher } = require('./mailer.cjs');
-const { analyzeAudioFile } = require('./scanner.cjs');
+const { analyzeAudioFile, findProjects, extractBPM, extractFLPBPM } = require('./scanner.cjs');
 
 app.whenReady().then(() => {
   createWindow();
@@ -211,7 +211,7 @@ ipcMain.handle('rename-project', async (event, oldPath, newName) => {
   }
 });
 
-const { findProjects, analyzeAudioFile, extractBPM, extractFLPBPM } = require('./scanner.cjs');
+
 
 let metadataQueue = [];
 let isProcessingQueue = false;
