@@ -952,7 +952,11 @@ function App() {
                             onClick={(e) => {
                               e.stopPropagation();
                               handleProjectSelect(project);
-                              setIsRightSidebarOpen(true);
+                              if (api?.openNotesWindow) {
+                                api.openNotesWindow();
+                              } else {
+                                setIsRightSidebarOpen(true);
+                              }
                             }}
                           >
                             <LayoutPanelLeft size={14} style={{ opacity: dbInfo.notes ? 1 : 0.3 }} />
