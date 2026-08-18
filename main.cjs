@@ -265,7 +265,7 @@ async function processMetadataQueue() {
       }
     }
     
-    if (updated && mainWindow) {
+    if (updated && mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('metadata-updated', project);
     }
   }
