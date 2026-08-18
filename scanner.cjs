@@ -63,7 +63,27 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
     const mainProjectFiles = projectFiles.filter(f => !f.path.includes(path.sep + 'Backup' + path.sep));
 
     if (mainProjectFiles.length > 0) {
+      // Group files by base name
+      const getBaseName = (filename) => {
+        let name = filename.replace(/\.(als|flp)$/i, '');
+        name = name.replace(/#([a-zA-Z0-9_-]+)|\[([a-zA-Z0-9_-]+)\]/g, ''); // strip tags
+        name = name.replace(/([_\-\s]+(?:v\d+|\d+(?:_\d+)*|final|copy.*|recovered.*))$/i, '');
+        return name.trim().replace(/[,\-\s]+$/, '');
+      };
+
+      const groupedProjects = {};
       for (const pFile of mainProjectFiles) {
+        const base = getBaseName(pFile.name);
+        if (!groupedProjects[base]) groupedProjects[base] = [];
+        groupedProjects[base].push(pFile);
+      }
+
+      for (const [baseName, groupFiles] of Object.entries(groupedProjects)) {
+        // Sort newest first
+        groupFiles.sort((a, b) => b.modified - a.modified);
+        const pFile = groupFiles[0];
+        const versions = groupFiles.slice(1);
+
         let projectId = pFile.path;
 
         let rawName = pFile.name;
@@ -80,8 +100,7 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
         parseTags(path.basename(dir)); // Inherit tags from folder
         parseTags(rawName);
 
-        const cleanName = rawName.replace(/\.(als|flp)$/i, '').replace(/#([a-zA-Z0-9_-]+)|\[([a-zA-Z0-9_-]+)\]/g, '').trim().replace(/[,\-\s]+$/, '');
-        const name = cleanName || rawName;
+        const name = baseName || rawName.replace(/\.(als|flp)$/i, '');
         const type = pFile.name.toLowerCase().endsWith('.als') ? 'ableton' : 'fl-studio';
         
         let bpm = null;
@@ -172,7 +191,8 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
           milestones: milestones,
           topFolder: topFolder,
           detectedKey,
-          detectedEnergy
+          detectedEnergy,
+          versions: versions
         });
       }
     }
