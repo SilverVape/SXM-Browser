@@ -146,6 +146,9 @@ function setupProjectWatcher(paths) {
 
   projectWatcher.on('addDir', triggerRefresh);
   projectWatcher.on('unlinkDir', triggerRefresh);
+  projectWatcher.on('add', triggerRefresh);
+  projectWatcher.on('unlink', triggerRefresh);
+  projectWatcher.on('change', triggerRefresh);
 }
 
 ipcMain.handle('open-notes-window', () => {
