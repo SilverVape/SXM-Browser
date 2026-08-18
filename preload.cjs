@@ -22,5 +22,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => {
       ipcRenderer.removeListener('projects-changed', callback);
     };
+  },
+  onMetadataUpdated: (callback) => {
+    const subscription = (event, project) => callback(project);
+    ipcRenderer.on('metadata-updated', subscription);
+    return () => {
+      ipcRenderer.removeListener('metadata-updated', subscription);
+    };
   }
 });

@@ -25,45 +25,41 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
     let lastModified = 0;
     let projectFiles = []; // Track all .als/.flp files
     
-    for (const file of files) {
+    let subDirs = [];
+    
+    await Promise.all(files.map(async (file) => {
       const fullPath = path.join(dir, file);
-      const stat = await fsPromises.stat(fullPath);
+      const stat = await fsPromises.stat(fullPath).catch(()=>null);
+      if (!stat) return;
       
       if (stat.isDirectory()) {
         if (file === 'Backup') {
-          // Count backups and add them to projectFiles
-          const backupFiles = await fsPromises.readdir(fullPath);
+          const backupFiles = await fsPromises.readdir(fullPath).catch(()=>[]);
           for (const bf of backupFiles) {
             if (bf.endsWith('.als') || bf.endsWith('.flp')) {
               backupCount++;
-              const bs = await fsPromises.stat(path.join(fullPath, bf));
-              projectFiles.push({
-                name: bf,
-                path: path.join(fullPath, bf),
-                modified: bs.mtimeMs
-              });
+              const bs = await fsPromises.stat(path.join(fullPath, bf)).catch(()=>null);
+              if (bs) projectFiles.push({ name: bf, path: path.join(fullPath, bf), modified: bs.mtimeMs });
             }
           }
-        } else if (file !== 'node_modules' && file !== '.git') {
-          await findProjects(fullPath, rootDir, projects, bpmCache);
+        } else if (file !== 'node_modules' && file !== '.git' && file !== '.kshmr') {
+          subDirs.push(fullPath);
         }
       } else if (file.endsWith('.als') || file.endsWith('.flp')) {
         if (file.endsWith('.als')) hasAls = true;
         if (file.endsWith('.flp')) hasFlp = true;
         
         projFile = fullPath;
-        if (stat.mtimeMs > lastModified) {
-          lastModified = stat.mtimeMs;
-        }
-        
-        projectFiles.push({
-          name: file,
-          path: fullPath,
-          modified: stat.mtimeMs
-        });
+        if (stat.mtimeMs > lastModified) lastModified = stat.mtimeMs;
+        projectFiles.push({ name: file, path: fullPath, modified: stat.mtimeMs });
       }
+    }));
+
+    // Process subdirectories in parallel
+    if (subDirs.length > 0) {
+      await Promise.all(subDirs.map(sd => findProjects(sd, rootDir, projects, bpmCache)));
     }
-    
+
     const mainProjectFiles = projectFiles.filter(f => !f.path.includes(path.sep + 'Backup' + path.sep));
 
     if (mainProjectFiles.length > 0) {
@@ -92,20 +88,15 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
         if (type === 'ableton') {
           if (bpmCache[projectId] && bpmCache[projectId].mtime === pFile.modified && bpmCache[projectId].bpm) {
             bpm = bpmCache[projectId].bpm;
-          } else {
-            bpm = await extractBPM(pFile.path);
-            bpmCache[projectId] = { mtime: pFile.modified, bpm };
           }
         } else if (type === 'fl-studio') {
           if (bpmCache[projectId] && bpmCache[projectId].mtime === pFile.modified && bpmCache[projectId].bpm) {
             bpm = bpmCache[projectId].bpm;
-          } else {
-            bpm = await extractFLPBPM(pFile.path);
-            bpmCache[projectId] = { mtime: pFile.modified, bpm };
           }
         }
         
         // Look for audio files (.wav, .mp3, .flac) up to 2 levels deep
+        // We do not await analyzeAudioFile here anymore to prevent blocking.
         const wavFiles = await findAudioFiles(dir);
 
         // Sub-directory for .kshmr isolation if there are multiple distinct projects in this folder
@@ -299,4 +290,4 @@ async function findAudioFiles(dir, depth = 0, maxDepth = 2) {
   return audio;
 }
 
-module.exports = { findProjects, analyzeAudioFile };
+module.exports = { findProjects, analyzeAudioFile, extractBPM, extractFLPBPM };

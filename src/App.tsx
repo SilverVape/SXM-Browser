@@ -164,51 +164,32 @@ function App() {
     setLoading(false);
   };
 
-  // Background Audio Analysis for missing keys
-  useEffect(() => {
-    if (!api || projects.length === 0) return;
-    
-    let isMounted = true;
-    
-    const analyzeMissingAudio = async () => {
-      for (const p of projects) {
-        if (!isMounted) break;
-        // If it lacks detectedKey but has wav files, analyze it
-        if (!p.detectedKey && p.wavFiles && p.wavFiles.length > 0) {
-          const wavOnly = p.wavFiles.filter(f => f.name.toLowerCase().endsWith('.wav'));
-          if (wavOnly.length > 0) {
-            const topWav = wavOnly[0];
-            try {
-              const res = await api.analyzeAudio(p.path, topWav.path, topWav.created);
-              if (res && isMounted) {
-                setProjects(prev => prev.map(proj => 
-                  proj.id === p.id 
-                    ? { ...proj, detectedKey: res.key, detectedEnergy: res.energy, bpm: proj.bpm || res.bpm } 
-                    : proj
-                ));
-              }
-            } catch (e) {
-              console.error("Audio analysis failed for", p.name, e);
-            }
-          }
-        }
-      }
-    };
-    
-    analyzeMissingAudio();
-    
-    return () => { isMounted = false; };
-  }, [projects.length]); // Only re-run if total projects count changes to avoid loop
-
   useEffect(() => {
     loadData();
     
-    if (api && api.onProjectsChanged) {
-      const unsubscribe = api.onProjectsChanged(() => {
-        loadData();
-      });
-      return unsubscribe;
+    let unsubProjectsChanged = () => {};
+    let unsubMetadataUpdated = () => {};
+
+    if (api) {
+      if (api.onProjectsChanged) {
+        unsubProjectsChanged = api.onProjectsChanged(() => {
+          loadData();
+        });
+      }
+      
+      if (api.onMetadataUpdated) {
+        unsubMetadataUpdated = api.onMetadataUpdated((updatedProject) => {
+          setProjects(prev => prev.map(proj => 
+            proj.id === updatedProject.id ? { ...proj, ...updatedProject } : proj
+          ));
+        });
+      }
     }
+    
+    return () => {
+      unsubProjectsChanged();
+      unsubMetadataUpdated();
+    };
   }, []);
 
   // Initialize WaveSurfer

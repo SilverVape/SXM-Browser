@@ -211,7 +211,68 @@ ipcMain.handle('rename-project', async (event, oldPath, newName) => {
   }
 });
 
-const { findProjects } = require('./scanner.cjs');
+const { findProjects, analyzeAudioFile, extractBPM, extractFLPBPM } = require('./scanner.cjs');
+
+let metadataQueue = [];
+let isProcessingQueue = false;
+
+async function processMetadataQueue() {
+  if (isProcessingQueue || metadataQueue.length === 0) return;
+  isProcessingQueue = true;
+  
+  const dbPath = path.join(app.getPath('userData'), 'kshmr-db.json');
+  const cachePath = path.join(app.getPath('userData'), 'bpmCache.json');
+
+  while (metadataQueue.length > 0) {
+    const project = metadataQueue.shift();
+    let updated = false;
+    
+    // Process BPM
+    if (!project.bpm) {
+      try {
+        if (project.type === 'ableton') {
+          const bpm = await extractBPM(project.projectFilePath);
+          if (bpm) { project.bpm = bpm; updated = true; }
+        } else if (project.type === 'fl-studio') {
+          const bpm = await extractFLPBPM(project.projectFilePath);
+          if (bpm) { project.bpm = bpm; updated = true; }
+        }
+
+        // Update bpmCache
+        if (updated) {
+           let bpmCache = {};
+           try { bpmCache = JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch(e) {}
+           bpmCache[project.projectFilePath] = { mtime: project.lastModified, bpm: project.bpm };
+           fs.writeFileSync(cachePath, JSON.stringify(bpmCache), 'utf8');
+        }
+      } catch (e) {
+        console.error("Error extracting BPM in background:", e);
+      }
+    }
+    
+    // Process Audio Analysis
+    if (project.wavFiles && project.wavFiles.length > 0 && !project.detectedEnergy) {
+      try {
+        const topWav = project.wavFiles[0];
+        const result = await analyzeAudioFile(project.path, topWav.path, topWav.created);
+        if (result) {
+          project.detectedKey = result.key;
+          project.detectedEnergy = result.energy;
+          updated = true;
+        }
+      } catch (e) {
+        console.error("Error extracting Audio in background:", e);
+      }
+    }
+    
+    if (updated && mainWindow) {
+      mainWindow.webContents.send('metadata-updated', project);
+    }
+  }
+  
+  isProcessingQueue = false;
+}
+
 
 // Scanner handler
 ipcMain.handle('send-to-vault', async (event, sourcePath, vaultPath, projectName) => {
@@ -389,8 +450,18 @@ ipcMain.handle('scan-projects', async (event, dirPaths) => {
     if (fs.existsSync(dirPath)) {
       const projects = await findProjects(dirPath, dirPath, [], bpmCache);
       allProjects = allProjects.concat(projects);
+      
+      // Enqueue projects missing metadata
+      for (const proj of projects) {
+        if (!proj.bpm || (proj.wavFiles && proj.wavFiles.length > 0 && !proj.detectedEnergy)) {
+          metadataQueue.push(proj);
+        }
+      }
     }
   }
+  
+  // Start background processing without awaiting
+  processMetadataQueue();
   
   try {
     fs.writeFileSync(cachePath, JSON.stringify(bpmCache), 'utf8');
