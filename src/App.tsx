@@ -945,7 +945,16 @@ function App() {
 
                         {/* Notes */}
                         <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          <button aria-label="Notes" className="action-btn" title={dbInfo.notes ? "Has Notes" : "No Notes"}>
+                          <button 
+                            aria-label="Notes" 
+                            className="action-btn" 
+                            title={dbInfo.notes ? "Has Notes" : "No Notes"}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleProjectSelect(project);
+                              setIsRightSidebarOpen(true);
+                            }}
+                          >
                             <LayoutPanelLeft size={14} style={{ opacity: dbInfo.notes ? 1 : 0.3 }} />
                           </button>
                         </div>
