@@ -191,7 +191,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
           borderBottom: '1px solid var(--border)'
         }}
       >
-        <div className="banner-controls" style={{ position: 'absolute', top: '16px', right: '16px', display: 'flex', gap: '8px', opacity: 0, transition: 'opacity 0.2s' }}>
+        <div className="banner-controls" style={{ position: 'absolute', top: '16px', right: '16px', display: 'flex', gap: '8px', opacity: 0, transition: 'opacity 160ms var(--ease-out)' }}>
           <button className="button" style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', border: '1px solid rgba(255,255,255,0.1)' }} onClick={handleBannerGradient}>
             Change Gradient
           </button>
@@ -226,7 +226,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
             onClick={handleAvatarChange}
           >
             {!profile.avatarUrl && profile.name.charAt(0).toUpperCase()}
-            <div className="avatar-overlay" style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0, transition: 'opacity 0.2s' }}>
+            <div className="avatar-overlay" style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0, transition: 'opacity 160ms var(--ease-out)' }}>
               <Camera size={24} />
             </div>
           </div>

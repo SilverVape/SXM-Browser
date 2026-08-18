@@ -25,6 +25,15 @@
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -177,7 +186,7 @@ h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-body, 'Inter', sans-serif);
   font-size: 13px;
   font-weight: 500;
-  transition: background-color 0.2s ease;
+  transition: background-color 160ms var(--ease-out), transform 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -204,7 +213,7 @@ h1, h2, h3, h4, h5, h6 {
 .button:active {
   transform: scale(0.97);
   filter: blur(1px);
-  transition: transform 160ms var(--ease-out), filter 160ms var(--ease-out), opacity 160ms var(--ease-out);
+  transition: transform 100ms var(--ease-in-out), filter 100ms var(--ease-in-out), opacity 100ms var(--ease-in-out);
 }
 
 /* Inputs */
@@ -216,7 +225,7 @@ h1, h2, h3, h4, h5, h6 {
   border-radius: 8px;
   font-family: var(--font-body, 'Inter', sans-serif);
   font-size: 14px;
-  transition: border-color 0.2s ease;
+  transition: border-color 160ms var(--ease-out), outline-color 160ms var(--ease-out);
 }
 
 .input:focus-visible {
@@ -302,7 +311,7 @@ h1, h2, h3, h4, h5, h6 {
   align-items: center;
   padding: 8px 16px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.02);
-  transition: background-color 0.1s, transform 160ms var(--ease-out);
+  transition: background-color 100ms var(--ease-out), transform 160ms var(--ease-out);
   cursor: pointer;
   font-size: 13px;
 }
@@ -391,26 +400,13 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: 0.5px;
 }
 
-.health-bar-container {
-  width: 100px;
-  height: 6px;
-  background: rgba(0, 0, 0, 0.4);
-  border-radius: 3px;
-  overflow: hidden;
-  position: relative;
-}
 
-.health-bar {
-  height: 100%;
-  border-radius: 3px;
-  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-}
 
 .project-actions {
   display: flex;
   gap: 8px;
   opacity: 0.3;
-  transition: opacity 0.2s ease;
+  transition: opacity 160ms var(--ease-out);
 }
 
 .project-item:hover .project-actions {
@@ -427,7 +423,7 @@ h1, h2, h3, h4, h5, h6 {
   align-items: center;
   justify-content: center;
   padding: 4px;
-  transition: transform 160ms var(--ease-out), background-color 200ms var(--ease-out);
+  transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out);
 }
 
 .action-btn:hover {
@@ -598,7 +594,7 @@ h1, h2, h3, h4, h5, h6 {
   font-size: 14px;
   resize: vertical;
   min-height: 100px;
-  transition: border-color 0.2s ease;
+  transition: border-color 160ms var(--ease-out);
 }
 
 .note-input:focus-visible {
@@ -657,7 +653,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .project-file-item {
-  transition: background 0.2s;
+  transition: background-color 160ms var(--ease-out);
 }
 .project-file-item:hover {
   background: rgba(255, 255, 255, 0.05);
@@ -665,7 +661,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .privacy-blur {
   filter: blur(4px);
-  transition: filter 0.3s ease;
+  transition: filter 160ms var(--ease-out);
 }
 
 .privacy-blur:hover {
@@ -743,7 +739,7 @@ h1, h2, h3, h4, h5, h6 {
   gap: 12px;
   cursor: pointer;
   border-bottom: 1px solid rgba(255, 255, 255, 0.03);
-  transition: background-color 0.2s;
+  transition: background-color 160ms var(--ease-out);
 }
 .notes-sidebar-item:hover {
   background: rgba(255, 255, 255, 0.05);

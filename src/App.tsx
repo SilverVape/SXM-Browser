@@ -1523,7 +1523,7 @@ function App() {
                         whiteSpace: 'nowrap',
                         opacity: 0,
                         pointerEvents: 'none',
-                        transition: 'opacity 0.2s',
+                        transition: 'opacity 160ms var(--ease-out)',
                         zIndex: 30
                       }}>
                         {marker.text}
