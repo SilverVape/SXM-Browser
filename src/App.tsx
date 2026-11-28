@@ -1043,8 +1043,6 @@ function App() {
                       <div></div> {/* Notes */}
                       <div></div> {/* Heart */}
                       <div></div> {/* Eye */}
-                      <div style={{ display: 'flex', justifyContent: 'center' }}>
-                      </div>
                     </div>
 
                     <div style={{ flex: 1, minHeight: 0 }}>
@@ -1072,7 +1070,7 @@ function App() {
                               </div>
 
                               {/* Name */}
-                              <div className="project-info" style={{ minWidth: 0 }}>
+                              <div className="project-info" style={{ minWidth: 0, overflow: 'hidden' }}>
                                 <div className={`project-title ${dbInfo.hidden || privacyMode ? 'privacy-blur' : ''}`} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={project.name}>
                                   {project.name}
                                 </div>
@@ -1192,9 +1190,6 @@ function App() {
                                   <EyeOff size={14} style={{ opacity: dbInfo.hidden ? 1 : 0.3 }} />
                                 </Button>
                               </div>
-
-                              {/* Empty Space for the sidebar toggle alignment */}
-                              <div></div>
                             </div>
                           );
                         }}
