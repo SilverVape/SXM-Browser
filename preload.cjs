@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  startDrag: (filePath) => ipcRenderer.send('ondragstart', filePath),
   openNotesWindow: () => ipcRenderer.invoke('open-notes-window'),
   openInFinder: (filePath) => ipcRenderer.invoke('open-in-finder', filePath),
   launchAbleton: (filePath) => ipcRenderer.invoke('launch-ableton', filePath),
@@ -10,6 +11,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveDbData: (data) => ipcRenderer.invoke('save-db-data', data),
   selectDirectory: () => ipcRenderer.invoke('select-directory'),
   selectImageFile: () => ipcRenderer.invoke('select-image-file'),
+  selectAudioFile: () => ipcRenderer.invoke('select-audio-file'),
   updateWatcher: (dir) => ipcRenderer.invoke('update-watcher', dir),
   renderFLProject: (flpPath) => ipcRenderer.invoke('render-fl-project', flpPath),
   renameProject: (oldPath, newName) => ipcRenderer.invoke('rename-project', oldPath, newName),

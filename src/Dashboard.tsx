@@ -3,6 +3,7 @@ import { ActivityCalendar } from 'react-activity-calendar';
 import { format, subYears } from 'date-fns';
 import { Trophy, Flame, Library, Play, CheckCircle, Image as ImageIcon, Camera } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { Button } from "@/components/ui/button";
 import type { Project, DbData, ProjectFile, ArtistProfile } from './App';
 
 interface DashboardProps {
@@ -10,9 +11,10 @@ interface DashboardProps {
   dbData: DbData;
   onProjectClick: (project: Project) => void;
   updateArtistProfile: (profile: ArtistProfile) => void;
+  privacyMode?: boolean;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjectClick, updateArtistProfile }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjectClick, updateArtistProfile, privacyMode = false }) => {
   const { activityData, currentStreak, longestStreak, analytics } = useMemo(() => {
     const activityMap: Record<string, number> = {};
     const oneYearAgo = subYears(new Date(), 1);
@@ -37,51 +39,61 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
     });
 
     const today = new Date();
-    today.setHours(0,0,0,0);
-    
+    today.setHours(0, 0, 0, 0);
+
     let currentStreak = 0;
     let longestStreak = 0;
     let tempStreak = 0;
-    
-    for (let i = 0; i < 365; i++) {
-        const d = new Date(today);
-        d.setDate(d.getDate() - i);
-        const dateStr = format(d, 'yyyy-MM-dd');
-        
-        if (activityMap[dateStr]) {
-            tempStreak++;
-            if (i === 0 || tempStreak > currentStreak) {
-                currentStreak = tempStreak;
-            }
-        } else {
-            if (tempStreak > longestStreak) longestStreak = tempStreak;
-            if (i > 0) tempStreak = 0;
-        }
+
+    // Longest streak over the past 365 days
+    for (let i = 365; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(d.getDate() - i);
+      const dateStr = format(d, 'yyyy-MM-dd');
+      if (activityMap[dateStr]) {
+        tempStreak++;
+        if (tempStreak > longestStreak) longestStreak = tempStreak;
+      } else {
+        tempStreak = 0;
+      }
     }
-    if (tempStreak > longestStreak) longestStreak = tempStreak;
+
+    // Current active streak ending today (or yesterday if no saves yet today)
+    const todayStr = format(today, 'yyyy-MM-dd');
+    const startOffset = activityMap[todayStr] ? 0 : 1;
+    for (let i = startOffset; i < 365; i++) {
+      const d = new Date(today);
+      d.setDate(d.getDate() - i);
+      const dateStr = format(d, 'yyyy-MM-dd');
+      if (activityMap[dateStr]) {
+        currentStreak++;
+      } else {
+        break;
+      }
+    }
 
     const calendarData = [];
     const maxCount = Math.max(...Object.values(activityMap), 1);
-    
+
     for (let i = 365; i >= 0; i--) {
-        const d = new Date(today);
-        d.setDate(d.getDate() - i);
-        const dateStr = format(d, 'yyyy-MM-dd');
-        const count = activityMap[dateStr] || 0;
-        
-        let level = 0;
-        if (count > 0) {
-            if (count > maxCount * 0.75) level = 4;
-            else if (count > maxCount * 0.5) level = 3;
-            else if (count > maxCount * 0.25) level = 2;
-            else level = 1;
-        }
-        
-        calendarData.push({
-            date: dateStr,
-            count,
-            level
-        });
+      const d = new Date(today);
+      d.setDate(d.getDate() - i);
+      const dateStr = format(d, 'yyyy-MM-dd');
+      const count = activityMap[dateStr] || 0;
+
+      let level = 0;
+      if (count > 0) {
+        if (count > maxCount * 0.75) level = 4;
+        else if (count > maxCount * 0.5) level = 3;
+        else if (count > maxCount * 0.25) level = 2;
+        else level = 1;
+      }
+
+      calendarData.push({
+        date: dateStr,
+        count,
+        level
+      });
     }
 
     let doneCount = 0;
@@ -91,7 +103,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
 
     projects.forEach(p => {
       if (dbData.projects[p.id]?.status === 'Done') doneCount++;
-      
+
       const key = dbData.projects[p.id]?.key || p.detectedKey;
       if (key) keyCounts[key] = (keyCounts[key] || 0) + 1;
 
@@ -104,8 +116,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
     });
 
     const completionRate = projects.length > 0 ? Math.round((doneCount / projects.length) * 100) : 0;
-    const mostUsedKey = Object.entries(keyCounts).sort((a,b) => b[1] - a[1])[0]?.[0] || '-';
-    const mostUsedBPM = Object.entries(bpmCounts).sort((a,b) => b[1] - a[1])[0]?.[0] || '-';
+    const mostUsedKey = Object.entries(keyCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '-';
+    const mostUsedBPM = Object.entries(bpmCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '-';
 
     const analytics = {
       completionRate,
@@ -119,20 +131,20 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
 
   const activeProjects = projects.filter(p => dbData.projects[p.id]?.status === 'Active');
   const doneProjects = projects.filter(p => dbData.projects[p.id]?.status === 'Done');
-  
+
   const theme = {
     light: [
-      'var(--panel-bg)', 
-      'color-mix(in srgb, var(--accent) 25%, transparent)', 
-      'color-mix(in srgb, var(--accent) 50%, transparent)', 
-      'color-mix(in srgb, var(--accent) 75%, transparent)', 
+      'var(--panel-bg)',
+      'color-mix(in srgb, var(--accent) 25%, transparent)',
+      'color-mix(in srgb, var(--accent) 50%, transparent)',
+      'color-mix(in srgb, var(--accent) 75%, transparent)',
       'var(--accent)'
     ],
     dark: [
-      'var(--panel-bg)', 
-      'color-mix(in srgb, var(--accent) 25%, transparent)', 
-      'color-mix(in srgb, var(--accent) 50%, transparent)', 
-      'color-mix(in srgb, var(--accent) 75%, transparent)', 
+      'var(--panel-bg)',
+      'color-mix(in srgb, var(--accent) 25%, transparent)',
+      'color-mix(in srgb, var(--accent) 50%, transparent)',
+      'color-mix(in srgb, var(--accent) 75%, transparent)',
       'var(--accent)'
     ],
   };
@@ -143,10 +155,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
     bannerValue: 'linear-gradient(135deg, var(--accent) 0%, #ff3366 100%)',
   };
 
+  const toFileUrl = (filePath: string) =>
+    'file://' + filePath.split('/').map(encodeURIComponent).join('/');
+
   const handleBannerChange = async () => {
     const file = await (window as any).electronAPI?.selectImageFile();
     if (file) {
-      updateArtistProfile({ ...profile, bannerType: 'image', bannerValue: `file://${file}` });
+      updateArtistProfile({ ...profile, bannerType: 'image', bannerValue: toFileUrl(file) });
     }
   };
 
@@ -167,57 +182,57 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
   const handleAvatarChange = async () => {
     const file = await (window as any).electronAPI?.selectImageFile();
     if (file) {
-      updateArtistProfile({ ...profile, avatarUrl: `file://${file}` });
+      updateArtistProfile({ ...profile, avatarUrl: toFileUrl(file) });
     }
   };
 
   return (
-    <motion.div 
-      className="dashboard-container" 
-      style={{ padding: '0 0 24px 0', color: '#fff' }}
+    <motion.div
+      className="dashboard-container"
+      style={{ padding: '0 0 24px 0', color: 'var(--text-main)' }}
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, ease: "easeOut" }}
     >
-      
+
       {/* Notion-style Banner Section */}
-      <div 
-        className="profile-banner group" 
-        style={{ 
-          height: '250px', 
-          width: '100%', 
+      <div
+        className="profile-banner group"
+        style={{
+          height: '250px',
+          width: '100%',
           position: 'relative',
           background: profile.bannerType === 'image' ? `url("${profile.bannerValue}") center/cover no-repeat` : profile.bannerValue,
           borderBottom: '1px solid var(--border)'
         }}
       >
         <div className="banner-controls" style={{ position: 'absolute', top: '16px', right: '16px', display: 'flex', gap: '8px', opacity: 0, transition: 'opacity 160ms var(--ease-out)' }}>
-          <button className="button" style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', border: '1px solid rgba(255,255,255,0.1)' }} onClick={handleBannerGradient}>
+          <Button variant="secondary" size="sm" className="bg-black/60 backdrop-blur-md border-white/10 hover:bg-black/80" onClick={handleBannerGradient}>
             Change Gradient
-          </button>
-          <button className="button" style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', border: '1px solid rgba(255,255,255,0.1)' }} onClick={handleBannerChange}>
+          </Button>
+          <Button variant="secondary" size="sm" className="bg-black/60 backdrop-blur-md border-white/10 hover:bg-black/80" onClick={handleBannerChange}>
             <ImageIcon size={14} /> Upload Image/GIF
-          </button>
+          </Button>
         </div>
       </div>
 
       <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '0 24px' }}>
-        
+
         {/* Avatar and Name */}
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: '20px', marginTop: '-40px', marginBottom: '32px' }}>
-          <div 
+          <div
             className="avatar-container group"
-            style={{ 
-              width: '120px', 
-              height: '120px', 
-              borderRadius: '50%', 
-              background: profile.avatarUrl ? `url("${profile.avatarUrl}") center/cover no-repeat` : 'var(--surface-hover)', 
+            style={{
+              width: '120px',
+              height: '120px',
+              borderRadius: '50%',
+              background: profile.avatarUrl ? `url("${profile.avatarUrl}") center/cover no-repeat` : 'var(--surface-hover)',
               border: '4px solid var(--bg-color)',
               position: 'relative',
-              display: 'flex', 
-              alignItems: 'center', 
-              justifyContent: 'center', 
-              fontSize: '48px', 
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '48px',
               fontWeight: 'bold',
               cursor: 'pointer',
               boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
@@ -231,79 +246,79 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
             </div>
           </div>
           <div style={{ paddingBottom: '10px' }}>
-            <input 
+            <input
               value={profile.name}
               onChange={(e) => updateArtistProfile({ ...profile, name: e.target.value })}
-              style={{ fontSize: '32px', margin: 0, marginBottom: '4px', fontWeight: 'bold', background: 'transparent', border: 'none', color: '#fff', outline: 'none', width: '100%' }}
+              style={{ fontSize: '32px', margin: 0, marginBottom: '4px', fontWeight: 'bold', background: 'transparent', border: 'none', color: 'var(--text-main)', outline: 'none', width: '100%' }}
               placeholder="Artist Name"
             />
             <div style={{ color: 'var(--text-muted)', fontSize: '14px' }}>Welcome back. Keep the streak alive.</div>
           </div>
         </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '32px' }}>
-        <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <Library size={16} /> Total Projects
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '32px' }}>
+          <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+            <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+              <Library size={16} /> Total Projects
+            </div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold' }}>{projects.length}</div>
           </div>
-          <div style={{ fontSize: '32px', fontWeight: 'bold' }}>{projects.length}</div>
+          <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+            <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+              <Play size={16} /> Active WIPs
+            </div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#ffb86c' }}>{activeProjects.length}</div>
+          </div>
+          <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+            <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+              <CheckCircle size={16} /> Tracks Finished
+            </div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--accent)' }}>{doneProjects.length}</div>
+          </div>
+          <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+            <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+              <Flame size={16} color="#ff5555" /> Current / Longest
+            </div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#ff5555' }}>
+              {currentStreak} <span style={{ fontSize: '18px', color: 'var(--text-muted)', fontWeight: 'normal' }}>/ {longestStreak} days</span>
+            </div>
+          </div>
+          <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+            <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+              <span style={{ fontSize: '16px' }}>📊</span> Completion Rate
+            </div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--health-green)' }}>{analytics.completionRate}%</div>
+          </div>
+          <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+            <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+              <span style={{ fontSize: '16px' }}>🎹</span> Signature Key
+            </div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#bd93f9' }}>{analytics.mostUsedKey}</div>
+          </div>
+          <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+            <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+              <span style={{ fontSize: '16px' }}>🥁</span> Signature BPM
+            </div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#ff79c6' }}>{analytics.mostUsedBPM}</div>
+          </div>
+          <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+            <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+              <span style={{ fontSize: '16px' }}>💽</span> Total Sessions
+            </div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#f1fa8c' }}>{analytics.totalSessions}</div>
+          </div>
         </div>
-        <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <Play size={16} /> Active WIPs
-          </div>
-          <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#ffb86c' }}>{activeProjects.length}</div>
-        </div>
-        <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <CheckCircle size={16} /> Tracks Finished
-          </div>
-          <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--accent)' }}>{doneProjects.length}</div>
-        </div>
-        <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <Flame size={16} color="#ff5555" /> Current / Longest
-          </div>
-          <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#ff5555' }}>
-            {currentStreak} <span style={{ fontSize: '18px', color: 'var(--text-muted)', fontWeight: 'normal' }}>/ {longestStreak} days</span>
-          </div>
-        </div>
-        <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <span style={{ fontSize: '16px' }}>📊</span> Completion Rate
-          </div>
-          <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--health-green)' }}>{analytics.completionRate}%</div>
-        </div>
-        <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <span style={{ fontSize: '16px' }}>🎹</span> Signature Key
-          </div>
-          <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#bd93f9' }}>{analytics.mostUsedKey}</div>
-        </div>
-        <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <span style={{ fontSize: '16px' }}>🥁</span> Signature BPM
-          </div>
-          <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#ff79c6' }}>{analytics.mostUsedBPM}</div>
-        </div>
-        <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <span style={{ fontSize: '16px' }}>💽</span> Total Sessions
-          </div>
-          <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#f1fa8c' }}>{analytics.totalSessions}</div>
-        </div>
-      </div>
 
-      <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '12px', border: '1px solid var(--border)', marginBottom: '32px' }}>
-        <h2 style={{ fontSize: '18px', margin: 0, marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Trophy size={18} /> Production Activity
-        </h2>
-        <div style={{ overflowX: 'auto', paddingBottom: '16px' }}>
+        <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '12px', border: '1px solid var(--border)', marginBottom: '32px' }}>
+          <h2 style={{ fontSize: '18px', margin: 0, marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Trophy size={18} /> Production Activity
+          </h2>
+          <div style={{ overflowX: 'auto', paddingBottom: '16px' }}>
             {activityData.length > 0 && (
-              <ActivityCalendar 
-                data={activityData} 
+              <ActivityCalendar
+                data={activityData}
                 theme={theme as any}
-                colorScheme="dark"
+                colorScheme={dbData.theme === 'te' ? 'light' : 'dark'}
                 labels={{
                   legend: {
                     less: 'Less',
@@ -315,58 +330,58 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
                 }}
               />
             )}
-        </div>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
-        <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <h2 style={{ fontSize: '16px', margin: 0, marginBottom: '16px', color: '#ffb86c' }}>Currently Focused (Active)</h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {activeProjects.slice(0, 5).map(p => (
-              <div 
-                key={p.id} 
-                className="dashboard-project-item"
-                onClick={() => onProjectClick(p)}
-                style={{ background: 'rgba(255,255,255,0.05)', padding: '12px', borderRadius: '8px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-              >
-                <div>
-                  <div style={{ fontWeight: 500 }}>{p.name}</div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.topFolder}</div>
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                  {p.projectFiles?.length || 0} saves
-                </div>
-              </div>
-            ))}
-            {activeProjects.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: '14px', fontStyle: 'italic' }}>No active projects. Set a project status to Active!</div>}
           </div>
         </div>
 
-        <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <h2 style={{ fontSize: '16px', margin: 0, marginBottom: '16px', color: 'var(--accent)' }}>Recent Releases (Done)</h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {doneProjects.slice(0, 5).map(p => (
-              <div 
-                key={p.id} 
-                className="dashboard-project-item"
-                onClick={() => onProjectClick(p)}
-                style={{ background: 'rgba(255,255,255,0.05)', padding: '12px', borderRadius: '8px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-              >
-                <div>
-                  <div style={{ fontWeight: 500 }}>{p.name}</div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.topFolder}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+          <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+            <h2 style={{ fontSize: '16px', margin: 0, marginBottom: '16px', color: '#ffb86c' }}>Currently Focused (Active)</h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {activeProjects.slice(0, 5).map(p => (
+                <div
+                  key={p.id}
+                  className="dashboard-project-item"
+                  onClick={() => onProjectClick(p)}
+                  style={{ background: 'rgba(255,255,255,0.05)', padding: '12px', borderRadius: '8px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                >
+                  <div>
+                    <div className={privacyMode || dbData.projects[p.id]?.hidden ? 'privacy-blur' : ''} style={{ fontWeight: 500 }}>{p.name}</div>
+                    <div className={privacyMode || dbData.projects[p.id]?.hidden ? 'privacy-blur' : ''} style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.topFolder}</div>
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                    {p.projectFiles?.length || 0} saves
+                  </div>
                 </div>
-                <div style={{ fontSize: '12px', color: 'var(--accent)' }}>
-                  {p.bpm ? `${p.bpm} BPM` : 'Done'}
+              ))}
+              {activeProjects.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: '14px', fontStyle: 'italic' }}>No active projects. Set a project status to Active!</div>}
+            </div>
+          </div>
+
+          <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+            <h2 style={{ fontSize: '16px', margin: 0, marginBottom: '16px', color: 'var(--accent)' }}>Recent Releases (Done)</h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {doneProjects.slice(0, 5).map(p => (
+                <div
+                  key={p.id}
+                  className="dashboard-project-item"
+                  onClick={() => onProjectClick(p)}
+                  style={{ background: 'rgba(255,255,255,0.05)', padding: '12px', borderRadius: '8px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                >
+                  <div>
+                    <div className={privacyMode || dbData.projects[p.id]?.hidden ? 'privacy-blur' : ''} style={{ fontWeight: 500 }}>{p.name}</div>
+                    <div className={privacyMode || dbData.projects[p.id]?.hidden ? 'privacy-blur' : ''} style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.topFolder}</div>
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--accent)' }}>
+                    {p.bpm ? `${p.bpm} BPM` : 'Done'}
+                  </div>
                 </div>
-              </div>
-            ))}
-            {doneProjects.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: '14px', fontStyle: 'italic' }}>No finished projects yet. Get to work!</div>}
+              ))}
+              {doneProjects.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: '14px', fontStyle: 'italic' }}>No finished projects yet. Get to work!</div>}
+            </div>
           </div>
         </div>
       </div>
-      </div>
-      
+
     </motion.div>
   );
 };

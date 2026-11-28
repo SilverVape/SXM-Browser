@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -18,7 +20,7 @@ function NotesWindow() {
     if (db?.theme) {
       document.body.className = `theme-${db.theme}`;
     } else {
-      document.body.className = 'theme-slate';
+      document.body.className = 'theme-cyanic';
     }
   };
 
@@ -37,14 +39,15 @@ function NotesWindow() {
     }
   }, []);
 
-  // Sync selected note content when switching projects
+  // Sync selected note content when switching projects or receiving external db updates
   useEffect(() => {
+    if (isEditing) return;
     if (selectedProjectId && dbData.projects[selectedProjectId]) {
       setNoteContent(dbData.projects[selectedProjectId].notes || '');
     } else {
       setNoteContent('');
     }
-  }, [selectedProjectId]);
+  }, [selectedProjectId, dbData, isEditing]);
 
   const saveNotes = async (newNotes: string) => {
     if (!selectedProjectId || !api) return;
@@ -103,7 +106,7 @@ function NotesWindow() {
           />
         );
       }
-      return <input {...props} />;
+      return <Input {...props} />;
     }
   };
 
@@ -151,7 +154,7 @@ function NotesWindow() {
                   </div>
                 </div>
                 
-                <button 
+                <Button 
                   className={`button ${isEditing ? 'primary' : ''}`} 
                   onClick={() => {
                     if (isEditing) saveNotes(noteContent);
@@ -160,7 +163,7 @@ function NotesWindow() {
                   style={{ padding: '4px 12px', fontSize: '12px' }}
                 >
                   {isEditing ? <><Save size={14} /> Save</> : <><Edit3 size={14} /> Edit</>}
-                </button>
+                </Button>
               </div>
               
               <div className="notes-editor-content">

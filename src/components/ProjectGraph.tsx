@@ -29,25 +29,36 @@ export function parseProjectMetadata(name: string) {
   if (commaParts.length > 0) {
     const firstPart = commaParts[0];
     baseName = firstPart;
-    
-    // BPM usually 2-3 digits, optionally followed by bpm
-    const bpmMatch = firstPart.match(/\b(\d{2,3})(?:\s*bpm)?\b/i);
-    if (bpmMatch) {
-       tags.push(`BPM: ${bpmMatch[1]}`);
-       baseName = baseName.replace(bpmMatch[0], '');
-    }
-    
-    // Keys like C#min, Dmaj, Amin, F#m
-    const keyMatch = firstPart.match(/\b([A-G][#b]?(?:min|maj|m|M|major|minor))\b/i);
-    if (keyMatch) {
-       tags.push(`Key: ${keyMatch[1]}`);
-       baseName = baseName.replace(keyMatch[0], '');
-    }
-    
-    baseName = baseName.trim();
-    
+
+    // Extract BPM and Key across all comma parts (guarding against percentages like 100%)
+    const extractBpmAndKey = (segment: string, stripFromBase: boolean) => {
+      let remaining = segment;
+      const bpmMatch = remaining.match(/\b(\d{2,3})\s*bpm\b/i) || (stripFromBase ? remaining.match(/\b(\d{2,3})(?!%)\b/) : null);
+      if (bpmMatch) {
+        tags.push(`BPM: ${bpmMatch[1]}`);
+        remaining = remaining.replace(bpmMatch[0], '');
+      }
+      const keyMatch = remaining.match(/\b([A-G][#b]?(?:min|maj|m|M|major|minor))\b/i);
+      if (keyMatch) {
+        tags.push(`Key: ${keyMatch[1]}`);
+        remaining = remaining.replace(keyMatch[0], '');
+      }
+      return remaining.trim();
+    };
+
+    baseName = extractBpmAndKey(firstPart, true);
+
     for (let i = 1; i < commaParts.length; i++) {
-       tags.push(commaParts[i]);
+      const part = commaParts[i];
+      const isBpm = /^\d{2,3}(?:\s*bpm)?$/i.test(part);
+      const isKey = /^[A-G][#b]?(?:min|maj|m|M|major|minor)$/i.test(part);
+      if (isBpm) {
+        tags.push(`BPM: ${part.replace(/\s*bpm/i, '').trim()}`);
+      } else if (isKey) {
+        tags.push(`Key: ${part}`);
+      } else {
+        tags.push(part);
+      }
     }
   }
 
@@ -63,16 +74,42 @@ export const ProjectGraph: React.FC<ProjectGraphProps> = ({ projects, onProjectC
   const graphRef = useRef<any>(null);
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
   const containerRef = useRef<HTMLDivElement>(null);
+  const colorsRef = useRef({ text: '#f0f7fd', muted: '#7ca8c4', accent: '#38bdf8' });
+
+  // Cache theme colors once instead of calling getComputedStyle inside 60fps paintNode
+  useEffect(() => {
+    const syncColors = () => {
+      const style = getComputedStyle(document.body);
+      colorsRef.current = {
+        text: style.getPropertyValue('--text-main').trim() || '#f0f7fd',
+        muted: style.getPropertyValue('--text-muted').trim() || '#7ca8c4',
+        accent: style.getPropertyValue('--accent').trim() || '#38bdf8',
+      };
+    };
+    syncColors();
+    const obs = new MutationObserver(syncColors);
+    obs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!containerRef.current) return;
     const observer = new ResizeObserver((entries) => {
       const { width, height } = entries[0].contentRect;
-      setDimensions({ width, height });
+      const w = Math.round(width);
+      const h = Math.round(height);
+      if (w > 0 && h > 0) {
+        setDimensions(prev => (Math.abs(prev.width - w) > 2 || Math.abs(prev.height - h) > 2) ? { width: w, height: h } : prev);
+      }
     });
     observer.observe(containerRef.current);
     return () => observer.disconnect();
   }, []);
+
+  // Only rebuild force graph when project IDs or names actually change (not on background BPM/LUFS updates)
+  const projectMapRef = useRef<Map<string, Project>>(new Map());
+  projectMapRef.current = new Map(projects.map(p => [p.id, p]));
+  const graphSignature = useMemo(() => projects.map(p => `${p.id}|${p.name}`).join('\n'), [projects]);
 
   const graphData = useMemo(() => {
     const nodes: any[] = [];
@@ -87,7 +124,6 @@ export const ProjectGraph: React.FC<ProjectGraphProps> = ({ projects, onProjectC
         fullName: p.name,
         group: 'project',
         val: 5,
-        project: p,
         rating: meta.rating
       };
       nodes.push(projectNode);
@@ -104,7 +140,7 @@ export const ProjectGraph: React.FC<ProjectGraphProps> = ({ projects, onProjectC
           tagMap.set(tagId, tagNode);
           nodes.push(tagNode);
         }
-        
+
         links.push({
           source: projectNode.id,
           target: tagId
@@ -113,44 +149,38 @@ export const ProjectGraph: React.FC<ProjectGraphProps> = ({ projects, onProjectC
     });
 
     return { nodes, links };
-  }, [projects]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [graphSignature]);
 
   const handleNodeClick = (node: any) => {
     if (node.group === 'project') {
-      onProjectClick(node.project);
+      const latestProj = projectMapRef.current.get(node.id);
+      if (latestProj) onProjectClick(latestProj);
     } else {
-      // It's a tag, maybe center the camera on it
       if (graphRef.current) {
-        graphRef.current.centerAt(node.x, node.y, 1000);
-        graphRef.current.zoom(8, 2000);
+        graphRef.current.centerAt(node.x, node.y, 600);
+        graphRef.current.zoom(4, 600);
       }
     }
   };
 
   const paintNode = (node: any, ctx: CanvasRenderingContext2D, globalScale: number) => {
     const label = node.name;
-    const fontSize = node.group === 'project' ? 12/globalScale : 10/globalScale;
+    const fontSize = node.group === 'project' ? 12 / globalScale : 10 / globalScale;
     ctx.font = `${fontSize}px Inter, sans-serif`;
-    
+
     // Draw Node
     ctx.beginPath();
     const radius = node.group === 'project' ? 6 : 3;
     ctx.arc(node.x, node.y, radius, 0, 2 * Math.PI, false);
-    
+
     if (node.group === 'project') {
-      // Accent color for projects, maybe change by rating?
-      let color = '#4F46E5'; // default accent
+      let color = colorsRef.current.accent;
       if (node.rating === 'GOLD') color = '#fbbf24';
       if (node.rating === 'SILVER') color = '#9ca3af';
-      
+
       ctx.fillStyle = color;
       ctx.fill();
-      
-      // Glow effect
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 10;
-      ctx.fill();
-      ctx.shadowBlur = 0; // reset
     } else {
       ctx.fillStyle = '#6b7280';
       ctx.fill();
@@ -160,19 +190,21 @@ export const ProjectGraph: React.FC<ProjectGraphProps> = ({ projects, onProjectC
     if (globalScale > 1.5 || node.group === 'project') {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = node.group === 'project' ? '#ffffff' : '#9ca3af';
-      const textY = node.y + radius + (fontSize/2) + 2;
+      ctx.fillStyle = node.group === 'project' ? colorsRef.current.text : colorsRef.current.muted;
+      const textY = node.y + radius + (fontSize / 2) + 2;
       ctx.fillText(label, node.x, textY);
     }
   };
 
   return (
-    <div ref={containerRef} style={{ width: '100%', height: '100%', background: 'transparent', position: 'relative' }}>
+    <div ref={containerRef} style={{ width: '100%', height: '100%', background: 'transparent', position: 'relative', overflow: 'hidden' }}>
       <ForceGraph2D
         ref={graphRef}
         width={dimensions.width}
         height={dimensions.height}
         graphData={graphData}
+        cooldownTicks={120}
+        d3AlphaDecay={0.04}
         nodeLabel="fullName"
         nodeCanvasObject={paintNode}
         onNodeClick={handleNodeClick}

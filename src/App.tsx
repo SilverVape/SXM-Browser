@@ -1,11 +1,45 @@
-import React, { useState, useEffect } from 'react';
-import { Search, FolderOpen, Folder, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
+import { Search, FolderOpen, Folder, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network, Loader2, ArrowUpDown, GripVertical } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import WaveSurfer from 'wavesurfer.js';
-import { Dashboard } from './Dashboard';
-import { SettingsModal } from './Settings';
-import { ProjectGraph } from './components/ProjectGraph';
+import { Virtuoso } from 'react-virtuoso';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { usePlayerTimeStore } from './store';
+
+const Dashboard = lazy(() => import('./Dashboard').then(m => ({ default: m.Dashboard })));
+const SettingsModal = lazy(() => import('./Settings').then(m => ({ default: m.SettingsModal })));
+const ProjectGraph = lazy(() => import('./components/ProjectGraph').then(m => ({ default: m.ProjectGraph })));
+
+const formatClockTime = (seconds: number) => {
+  if (isNaN(seconds) || seconds < 0) return '0:00';
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+};
+
+const PlayerTimeDisplay: React.FC = () => {
+  const audioTime = usePlayerTimeStore((s) => s.audioTime);
+  const audioDuration = usePlayerTimeStore((s) => s.audioDuration);
+  return <div className="player-time">{formatClockTime(audioTime)} / {formatClockTime(audioDuration)}</div>;
+};
+
+const CAMELOT_RANK: Record<string, number> = {
+  'G# Minor': 1, 'Ab Minor': 1, 'B Major': 2,
+  'D# Minor': 3, 'Eb Minor': 3, 'F# Major': 4, 'Gb Major': 4,
+  'A# Minor': 5, 'Bb Minor': 5, 'C# Major': 6, 'Db Major': 6,
+  'F Minor': 7, 'G# Major': 8, 'Ab Major': 8,
+  'C Minor': 9, 'D# Major': 10, 'Eb Major': 10,
+  'G Minor': 11, 'A# Major': 12, 'Bb Major': 12,
+  'D Minor': 13, 'F Major': 14,
+  'A Minor': 15, 'C Major': 16,
+  'E Minor': 17, 'G Major': 18,
+  'B Minor': 19, 'D Major': 20,
+  'F# Minor': 21, 'Gb Minor': 21, 'A Major': 22,
+  'C# Minor': 23, 'Db Minor': 23, 'E Major': 24,
+};
 
 // Types
 export interface ProjectFile {
@@ -24,6 +58,7 @@ export interface ArtistProfile {
 export interface AudioState {
   path: string;
   name: string;
+  projectId?: string;
   forcePlay?: boolean;
 }
 
@@ -37,13 +72,16 @@ export interface Project {
   lastModified: number;
   backupCount: number;
   bpm: number | null;
+  plugins?: string[];
   detectedKey?: string;
   detectedEnergy?: string;
+  detectedLufs?: number | null;
+  detectedPeakDb?: number | null;
   key?: string;
   energy?: 'Low' | 'Medium' | 'High';
   tags?: string[];
   moodboardImages?: string[];
-  milestones?: { id: string; timestamp: number; note: string; hasAudio: boolean; projectExt: string }[];
+  milestones?: { id: string; timestamp: number; note: string; hasAudio: boolean; audioExt?: string | null; projectExt: string }[];
   wavFiles: { name: string; path: string; created: number }[];
   projectFiles: ProjectFile[];
 }
@@ -88,15 +126,16 @@ export interface DbData {
     opens?: number;
     key?: string;
     energy?: 'Low' | 'Medium' | 'High';
+    linkedAudio?: { name: string; path: string };
   }>;
 }
 
 const AbletonIcon = ({ size = 16, color = "currentColor" }: { size?: number, color?: string }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24"><path fill={color} d="M0 6.4v11.2h1.6V6.4zm3.2 0v11.2h1.6V6.4zm3.2 0v11.2H8V6.4zm3.2 0v11.2h1.6V6.4zm3.2 0V8H24V6.4zm0 3.2v1.6H24V9.6zm0 3.2v1.6H24v-1.6zm0 3.2v1.6H24V16z"/></svg>
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24"><path fill={color} d="M0 6.4v11.2h1.6V6.4zm3.2 0v11.2h1.6V6.4zm3.2 0v11.2H8V6.4zm3.2 0v11.2h1.6V6.4zm3.2 0V8H24V6.4zm0 3.2v1.6H24V9.6zm0 3.2v1.6H24v-1.6zm0 3.2v1.6H24V16z" /></svg>
 );
 
 const FLStudioIcon = ({ size = 16, color = "currentColor" }: { size?: number, color?: string }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 48 48"><path fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" d="M14.81 16.195c-1.19 2.081-2.379 5.55-2.775 7.631c-1.388 7.037.198 18.236 3.964 19.525c3.865 1.288 10.307-6.046 13.479-11.398c1.387-2.28 2.676-6.244 2.973-9.118"/><path fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" d="M24.622 11.933c-.793-1.387-2.874-3.37-4.857-3.27h0c-4.261.099-7.83 3.964-7.334 6.739c.397 1.685 3.965.198 7.83-.793m9.911 4.261c1.486 2.479 3.171 5.452 4.559 5.452c2.478.099 2.28-6.541-.496-9.614c-1.09-1.288-3.766-1.883-5.847-1.288"/><path fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" d="M26.505 12.627c4.856 1.685 4.162 4.46 3.37 6.244c-.992 2.478-4.163 5.253-6.74 4.46h0c-2.577-.793-4.163-5.352-2.478-9.614c.991-2.478 3.37-1.883 5.848-1.09M32.65 4.5c-.992.694-2.18 1.784-3.271 3.27c-1.09 1.487-2.379 3.668-2.874 4.758"/></svg>
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 48 48"><path fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" d="M14.81 16.195c-1.19 2.081-2.379 5.55-2.775 7.631c-1.388 7.037.198 18.236 3.964 19.525c3.865 1.288 10.307-6.046 13.479-11.398c1.387-2.28 2.676-6.244 2.973-9.118" /><path fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" d="M24.622 11.933c-.793-1.387-2.874-3.37-4.857-3.27h0c-4.261.099-7.83 3.964-7.334 6.739c.397 1.685 3.965.198 7.83-.793m9.911 4.261c1.486 2.479 3.171 5.452 4.559 5.452c2.478.099 2.28-6.541-.496-9.614c-1.09-1.288-3.766-1.883-5.847-1.288" /><path fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" d="M26.505 12.627c4.856 1.685 4.162 4.46 3.37 6.244c-.992 2.478-4.163 5.253-6.74 4.46h0c-2.577-.793-4.163-5.352-2.478-9.614c.991-2.478 3.37-1.883 5.848-1.09M32.65 4.5c-.992.694-2.18 1.784-3.271 3.27c-1.09 1.487-2.379 3.668-2.874 4.758" /></svg>
 );
 
 function App() {
@@ -111,6 +150,9 @@ function App() {
   const [privacyMode, setPrivacyMode] = useState(false);
   const [loading, setLoading] = useState(false);
   const [filterStatus, setFilterStatus] = useState('All Status');
+  const [smartFilter, setSmartFilter] = useState<'all' | 'has-bounce' | 'no-bounce' | 'high-energy' | 'active-bounce' | '120-130'>('all');
+  const [sortBy, setSortBy] = useState<'default' | 'name' | 'bpm' | 'key' | 'modified' | 'plays' | 'status'>('default');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [hideDone, setHideDone] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isRightSidebarOpen, setIsRightSidebarOpen] = useState(true);
@@ -120,13 +162,13 @@ function App() {
   const [renameValue, setRenameValue] = useState('');
   const [showingMilestoneInput, setShowingMilestoneInput] = useState(false);
   const [milestoneNote, setMilestoneNote] = useState('');
-  
-  // Audio Player State
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Audio Player State (audioTime isolated in Zustand store to prevent 10fps App re-renders)
   const [currentAudio, setCurrentAudio] = useState<AudioState | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  // The autoPlay state is now derived from dbData.autoPlayAudio !== false
-  const [audioTime, setAudioTime] = useState(0);
-  const [audioDuration, setAudioDuration] = useState(0);
+  const [isAudioLoading, setIsAudioLoading] = useState(false);
+  const audioDuration = usePlayerTimeStore((s) => s.audioDuration);
   const [volume, setVolume] = useState(1);
   const [newMarkerTime, setNewMarkerTime] = useState<number | null>(null);
   const [newMarkerText, setNewMarkerText] = useState('');
@@ -134,7 +176,8 @@ function App() {
   const waveformRef = React.useRef<HTMLDivElement>(null);
   const wavesurfer = React.useRef<WaveSurfer | null>(null);
   const compareAudioRef = React.useRef<HTMLAudioElement>(null);
-  
+  const audioElementRef = React.useRef<HTMLAudioElement | null>(null);
+
   // Note that electronAPI is exposed via preload script
   const api = (window as any).electronAPI;
 
@@ -145,12 +188,12 @@ function App() {
     const db = await api.getDbData();
     const loadedDbData = db || { projects: {} };
     setDbData(loadedDbData);
-    
+
     // Apply Theme
     if (loadedDbData.theme) {
       document.body.className = `theme-${loadedDbData.theme}`;
     } else {
-      document.body.className = 'theme-slate';
+      document.body.className = 'theme-cyanic';
     }
 
     // Scan using configured directories
@@ -166,9 +209,9 @@ function App() {
 
   useEffect(() => {
     loadData();
-    
-    let unsubProjectsChanged = () => {};
-    let unsubMetadataUpdated = () => {};
+
+    let unsubProjectsChanged = () => { };
+    let unsubMetadataUpdated = () => { };
 
     if (api) {
       if (api.onProjectsChanged) {
@@ -176,41 +219,51 @@ function App() {
           loadData();
         });
       }
-      
+
       if (api.onMetadataUpdated) {
-        unsubMetadataUpdated = api.onMetadataUpdated((updatedProject: any) => {
-          setProjects(prev => prev.map(proj => 
-            proj.id === updatedProject.id ? { ...proj, ...updatedProject } : proj
-          ));
+        unsubMetadataUpdated = api.onMetadataUpdated((payload: any) => {
+          const updates: Project[] = Array.isArray(payload) ? payload : [payload];
+          const updateMap = new Map(updates.map(u => [u.id, u]));
+          setProjects(prev => prev.map(proj => {
+            const u = updateMap.get(proj.id);
+            return u ? { ...proj, ...u } : proj;
+          }));
         });
       }
     }
-    
+
     return () => {
       unsubProjectsChanged();
       unsubMetadataUpdated();
     };
   }, []);
 
+  const shouldAutoPlayRef = useRef(false);
+
   // Initialize WaveSurfer
   useEffect(() => {
     if (waveformRef.current && !wavesurfer.current) {
+      const audio = new Audio();
+      audioElementRef.current = audio;
+
       wavesurfer.current = WaveSurfer.create({
         container: waveformRef.current,
         waveColor: 'rgba(255,255,255,0.2)',
-        progressColor: 'rgba(0, 229, 255, 0.8)',
-        cursorColor: 'rgba(0, 229, 255, 1)',
+        progressColor: 'rgba(56, 189, 248, 0.85)',
+        cursorColor: 'rgba(56, 189, 248, 1)',
         barWidth: 2,
         barGap: 2,
         barRadius: 2,
         height: 30,
         normalize: true,
+        media: audio,
       });
 
       wavesurfer.current.on('play', () => {
         setIsPlaying(true);
+        setIsAudioLoading(false);
         if (compareAudioRef.current && compareABRef.current) {
-          compareAudioRef.current.play().catch(e => console.error(e));
+          compareAudioRef.current.play().catch(() => {});
         }
       });
       wavesurfer.current.on('pause', () => {
@@ -220,40 +273,56 @@ function App() {
         }
       });
       wavesurfer.current.on('finish', () => setIsPlaying(false));
-      wavesurfer.current.on('timeupdate', (currentTime) => setAudioTime(currentTime));
+      wavesurfer.current.on('timeupdate', (currentTime) => usePlayerTimeStore.getState().setAudioTime(currentTime));
       wavesurfer.current.on('seeking', (currentTime) => {
         if (compareAudioRef.current && compareABRef.current) {
           compareAudioRef.current.currentTime = currentTime;
         }
       });
       wavesurfer.current.on('ready', (duration) => {
-        setAudioDuration(duration);
-      });
-    }
-  }, []);
-
-  // Load audio when currentAudio changes
-  useEffect(() => {
-    if (wavesurfer.current && currentAudio) {
-      wavesurfer.current.load(`file://${currentAudio.path}`);
-      wavesurfer.current.once('ready', () => {
-        if (currentAudio.forcePlay || dbData.autoPlayAudio !== false) {
-          wavesurfer.current?.play();
+        usePlayerTimeStore.getState().setAudioDuration(duration);
+        setIsAudioLoading(false);
+        if (shouldAutoPlayRef.current) {
+          shouldAutoPlayRef.current = false;
+          wavesurfer.current?.play().catch(() => {});
         }
       });
+      wavesurfer.current.on('error', (err) => {
+        console.error("WaveSurfer error:", err);
+        setIsAudioLoading(false);
+      });
     }
-  }, [currentAudio, dbData.autoPlayAudio]);
+    return () => {
+      if (wavesurfer.current) {
+        wavesurfer.current.destroy();
+        wavesurfer.current = null;
+      }
+    };
+  }, []);
+
+  // Load audio when currentAudio changes (play cleanly on 'ready' to avoid load/play races)
+  useEffect(() => {
+    if (wavesurfer.current && currentAudio) {
+      setIsAudioLoading(true);
+      shouldAutoPlayRef.current = Boolean(currentAudio.forcePlay || dbData.autoPlayAudio !== false);
+      const fileUrl = 'file://' + currentAudio.path.split('/').map(encodeURIComponent).join('/');
+      wavesurfer.current.load(fileUrl).catch(() => {
+        setIsAudioLoading(false);
+      });
+    }
+  }, [currentAudio]);
 
   const compareABRef = React.useRef(compareAB);
-  useEffect(() => { 
-    compareABRef.current = compareAB; 
+  useEffect(() => {
+    compareABRef.current = compareAB;
   }, [compareAB]);
 
   // Handle hidden compare audio source and volume
   useEffect(() => {
     if (compareAB && compareAudioRef.current) {
-      if (!compareAudioRef.current.src.endsWith(compareAB.milestoneAudioPath)) {
-        compareAudioRef.current.src = `file://${compareAB.milestoneAudioPath}`;
+      const encodedUrl = 'file://' + compareAB.milestoneAudioPath.split('/').map(encodeURIComponent).join('/');
+      if (compareAudioRef.current.src !== encodedUrl) {
+        compareAudioRef.current.src = encodedUrl;
         if (wavesurfer.current) {
           compareAudioRef.current.currentTime = wavesurfer.current.getCurrentTime();
         }
@@ -282,7 +351,7 @@ function App() {
     const updatedDb = { ...dbData, theme: themeName };
     setDbData(updatedDb);
     document.body.className = `theme-${themeName}`;
-    api.saveDbData(updatedDb);
+    if (api) api.saveDbData(updatedDb);
   };
 
   const handleSelectDirectory = async () => {
@@ -295,11 +364,6 @@ function App() {
       loadData();
     }
   };
-
-
-  useEffect(() => {
-    loadData();
-  }, []);
 
   const saveDb = (newData: DbData) => {
     setDbData(newData);
@@ -357,7 +421,7 @@ function App() {
 
     const projectIds = [...collections[colIndex].projects];
     const pIndex = projectIds.indexOf(projectId);
-    
+
     if (pIndex === -1) {
       projectIds.push(projectId);
     } else {
@@ -369,7 +433,7 @@ function App() {
       projects: projectIds,
       lastModified: Date.now()
     };
-    
+
     saveDb({ ...dbData, collections });
   };
   const updateCollectionStatus = (collectionId: string, status: string) => {
@@ -393,7 +457,7 @@ function App() {
   const toggleStatus = (id: string) => {
     const current = dbData.projects[id] || {};
     const cycle: Record<string, string> = { '': 'Active', 'Active': 'Done', 'Done': '' };
-    const nextStatus = cycle[current.status || ''] || 'Active';
+    const nextStatus = cycle[current.status || ''] ?? 'Active';
     const newData = { ...dbData, projects: { ...dbData.projects, [id]: { ...current, status: nextStatus } } };
     saveDb(newData);
   };
@@ -409,9 +473,23 @@ function App() {
     if (api) api.openInFinder(path);
   };
 
-  const launchAbleton = (e: React.MouseEvent, path: string) => {
+  const incrementProjectStat = (projectId: string, stat: 'plays' | 'opens') => {
+    const current = dbData.projects[projectId] || { notes: '', heart: false, active: false, hidden: false, status: '', colorTag: '' };
+    const nextVal = (current[stat] || 0) + 1;
+    const newData: DbData = {
+      ...dbData,
+      projects: {
+        ...dbData.projects,
+        [projectId]: { ...current, [stat]: nextVal }
+      }
+    };
+    saveDb(newData);
+  };
+
+  const launchAbleton = (e: React.MouseEvent, path: string, projectId?: string) => {
     e.stopPropagation();
-    // Assuming we launch the .als file directly
+    if (projectId) incrementProjectStat(projectId, 'opens');
+    // Assuming we launch the .als/.flp file directly
     if (api) api.launchAbleton(path);
   };
 
@@ -432,52 +510,114 @@ function App() {
   const selectedProject = projects.find(p => p.id === selectedProjectId);
   const selectedDbInfo = selectedProjectId ? dbData.projects[selectedProjectId] : null;
 
-  const filteredProjects = projects.filter(p => {
-    const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase());
-    if (!matchesSearch) return false;
-    
-    const dbInfo = dbData.projects[p.id] || {};
-    
-    // Check status filter
-    if (filterStatus !== 'All Status') {
-      if ((dbInfo.status || 'Active') !== filterStatus) return false;
+  const handleSort = (col: 'default' | 'name' | 'bpm' | 'key' | 'modified' | 'plays' | 'status') => {
+    if (sortBy === col) {
+      setSortDir(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortBy(col);
+      setSortDir(col === 'name' || col === 'key' ? 'asc' : 'desc');
     }
-    
-    // Check hide done
-    if (hideDone && dbInfo.status === 'Done') return false;
+  };
 
-    // Check collections
-    if (selectedCollectionId !== 'all') {
-      if (selectedCollectionId.startsWith('folder:')) {
-        const folder = selectedCollectionId.replace('folder:', '');
-        if (p.topFolder !== folder) return false;
-      } else if (selectedCollectionId.startsWith('tag:')) {
-        const targetTag = selectedCollectionId.replace('tag:', '');
-        if (!p.tags || !p.tags.includes(targetTag)) return false;
-      } else {
-        const col = (dbData.collections || []).find(c => c.id === selectedCollectionId);
-        if (!col || !col.projects.includes(p.id)) return false;
+  const filteredProjects = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return projects.filter(p => {
+      if (q) {
+        const matchesName = p.name.toLowerCase().includes(q);
+        const matchesTag = p.tags?.some(t => t.toLowerCase().includes(q));
+        const matchesPlugin = p.plugins?.some(pl => pl.toLowerCase().includes(q));
+        const matchesKey = (dbData.projects[p.id]?.key || p.detectedKey || '').toLowerCase().includes(q);
+        if (!matchesName && !matchesTag && !matchesPlugin && !matchesKey) return false;
       }
+
+      const dbInfo = dbData.projects[p.id] || {};
+
+      // Check status filter
+      if (filterStatus !== 'All Status') {
+        const targetStatus = filterStatus === '-' ? '' : filterStatus;
+        if ((dbInfo.status || '') !== targetStatus) return false;
+      }
+
+      // Check smart filter presets
+      if (smartFilter === 'has-bounce' && (!p.wavFiles || p.wavFiles.length === 0)) return false;
+      if (smartFilter === 'no-bounce' && p.wavFiles && p.wavFiles.length > 0) return false;
+      if (smartFilter === 'high-energy' && (dbInfo.energy || p.detectedEnergy) !== 'High') return false;
+      if (smartFilter === 'active-bounce' && (dbInfo.status !== 'Active' || !p.wavFiles || p.wavFiles.length === 0)) return false;
+      if (smartFilter === '120-130' && (!p.bpm || p.bpm < 120 || p.bpm > 130)) return false;
+
+      // Check hide done
+      if (hideDone && dbInfo.status === 'Done') return false;
+
+      // Check collections
+      if (selectedCollectionId !== 'all' && selectedCollectionId !== 'dashboard' && selectedCollectionId !== 'mindmap') {
+        if (selectedCollectionId.startsWith('folder:')) {
+          const folder = selectedCollectionId.replace('folder:', '');
+          if (p.topFolder !== folder) return false;
+        } else if (selectedCollectionId.startsWith('tag:')) {
+          const targetTag = selectedCollectionId.replace('tag:', '');
+          if (!p.tags || !p.tags.includes(targetTag)) return false;
+        } else {
+          const col = (dbData.collections || []).find(c => c.id === selectedCollectionId);
+          if (!col || !col.projects.includes(p.id)) return false;
+        }
+      }
+
+      return true;
+    }).sort((a, b) => {
+      const dir = sortDir === 'asc' ? 1 : -1;
+      if (sortBy === 'name') return a.name.localeCompare(b.name) * dir;
+      if (sortBy === 'bpm') return ((a.bpm || 0) - (b.bpm || 0)) * dir;
+      if (sortBy === 'key') {
+        const ak = CAMELOT_RANK[dbData.projects[a.id]?.key || a.detectedKey || ''] ?? 99;
+        const bk = CAMELOT_RANK[dbData.projects[b.id]?.key || b.detectedKey || ''] ?? 99;
+        return (ak - bk) * dir;
+      }
+      if (sortBy === 'modified') return (a.lastModified - b.lastModified) * dir;
+      if (sortBy === 'plays') return ((dbData.projects[a.id]?.plays || 0) - (dbData.projects[b.id]?.plays || 0)) * dir;
+      if (sortBy === 'status') return (dbData.projects[a.id]?.status || '').localeCompare(dbData.projects[b.id]?.status || '') * dir;
+
+      // Default: Hearts first, then last modified desc
+      const aHeart = dbData.projects[a.id]?.heart ? 1 : 0;
+      const bHeart = dbData.projects[b.id]?.heart ? 1 : 0;
+      if (aHeart !== bHeart) return bHeart - aHeart;
+      return b.lastModified - a.lastModified;
+    });
+  }, [projects, search, dbData.projects, dbData.collections, filterStatus, smartFilter, hideDone, selectedCollectionId, sortBy, sortDir]);
+
+  const getProjectBounces = (project: Project) => {
+    const linked = dbData.projects[project.id]?.linkedAudio;
+    const list = project.wavFiles ? [...project.wavFiles] : [];
+    if (linked && !list.some(w => w.path === linked.path)) {
+      list.unshift({ name: linked.name, path: linked.path, created: Date.now() });
     }
-    
-    return true;
-  }).sort((a, b) => {
-    // Sort hearts first
-    const aHeart = dbData.projects[a.id]?.heart ? 1 : 0;
-    const bHeart = dbData.projects[b.id]?.heart ? 1 : 0;
-    if (aHeart !== bHeart) return bHeart - aHeart;
-    
-    // Then sort by last modified
-    return b.lastModified - a.lastModified;
-  });
+    return list;
+  };
+
+  const handleLinkBounce = async (projectId: string) => {
+    if (!api?.selectAudioFile) return;
+    const filePath = await api.selectAudioFile();
+    if (!filePath) return;
+    const fileName = filePath.split(/[\\/]/).pop() || filePath;
+    const current = dbData.projects[projectId] || { notes: '', heart: false, active: false, hidden: false, status: '', colorTag: '' };
+    const updatedDb: DbData = {
+      ...dbData,
+      projects: {
+        ...dbData.projects,
+        [projectId]: { ...current, linkedAudio: { name: fileName, path: filePath } }
+      }
+    };
+    saveDb(updatedDb);
+    setCurrentAudio({ path: filePath, name: fileName, projectId, forcePlay: true });
+  };
 
   const handleProjectSelect = (project: Project) => {
     setSelectedProjectId(project.id);
     setIsRightSidebarOpen(true);
     setIsRenaming(false);
-    if (project.wavFiles && project.wavFiles.length > 0) {
-      const latestBounce = project.wavFiles[0];
-      setCurrentAudio({ path: latestBounce.path, name: latestBounce.name, forcePlay: dbData.autoPlayAudio !== false });
+    const bounces = getProjectBounces(project);
+    if (bounces.length > 0) {
+      const latestBounce = bounces[0];
+      setCurrentAudio({ path: latestBounce.path, name: latestBounce.name, projectId: project.id, forcePlay: dbData.autoPlayAudio !== false });
     }
   };
 
@@ -523,24 +663,82 @@ function App() {
     }
   };
 
-  const togglePlay = (audioPath: string, audioName: string) => {
-    if (currentAudio?.path === audioPath) {
+  const togglePlay = (audioPath: string, audioName: string, projectId?: string) => {
+    const isSameTrack = currentAudio?.path === audioPath && (!projectId || !currentAudio.projectId || currentAudio.projectId === projectId);
+    if (isSameTrack) {
       wavesurfer.current?.playPause();
     } else {
-      setCurrentAudio({ path: audioPath, name: audioName, forcePlay: true });
+      if (projectId) incrementProjectStat(projectId, 'plays');
+      setCurrentAudio({ path: audioPath, name: audioName, projectId, forcePlay: true });
     }
   };
+
+  const filteredProjectsRef = useRef(filteredProjects);
+  filteredProjectsRef.current = filteredProjects;
+  const selectedProjectIdRef = useRef(selectedProjectId);
+  selectedProjectIdRef.current = selectedProjectId;
+  const selectedCollectionIdRef = useRef(selectedCollectionId);
+  selectedCollectionIdRef.current = selectedCollectionId;
+  const handleProjectSelectRef = useRef(handleProjectSelect);
+  handleProjectSelectRef.current = handleProjectSelect;
+
+  // Global Keyboard Shortcuts (attached once via refs to avoid listener thrashing)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (selectedCollectionIdRef.current === 'dashboard' || selectedCollectionIdRef.current === 'mindmap') {
+          setSelectedCollectionId('all');
+        }
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable) {
+        return;
+      }
+
+      const list = filteredProjectsRef.current;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        wavesurfer.current?.playPause();
+      } else if (e.key === 'ArrowDown' || e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        if (list.length === 0) return;
+        const idx = list.findIndex(p => p.id === selectedProjectIdRef.current);
+        const next = list[Math.min(idx + 1, list.length - 1)];
+        if (next) handleProjectSelectRef.current(next);
+      } else if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (list.length === 0) return;
+        const idx = list.findIndex(p => p.id === selectedProjectIdRef.current);
+        const prev = list[Math.max(idx - 1, 0)];
+        if (prev) handleProjectSelectRef.current(prev);
+      } else if (e.key === 'ArrowRight' && wavesurfer.current) {
+        e.preventDefault();
+        const dur = wavesurfer.current.getDuration();
+        if (dur > 0) wavesurfer.current.seekTo(Math.min(1, (wavesurfer.current.getCurrentTime() + 5) / dur));
+      } else if (e.key === 'ArrowLeft' && wavesurfer.current) {
+        e.preventDefault();
+        const dur = wavesurfer.current.getDuration();
+        if (dur > 0) wavesurfer.current.seekTo(Math.max(0, (wavesurfer.current.getCurrentTime() - 5) / dur));
+      } else if (e.key.toLowerCase() === 'a' && compareABRef.current) {
+        setCompareAB(prev => prev ? { ...prev, activeTrack: 'A' } : null);
+      } else if (e.key.toLowerCase() === 'b' && compareABRef.current) {
+        setCompareAB(prev => prev ? { ...prev, activeTrack: 'B' } : null);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const togglePlayGlobal = () => {
     if (wavesurfer.current) {
       wavesurfer.current.playPause();
     }
-  };
-
-  const formatTime = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = Math.floor(seconds % 60);
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
 
@@ -554,10 +752,11 @@ function App() {
         <div className="topbar glass-panel" style={{ margin: '0 24px 12px 24px', borderRadius: '12px' }}>
           <div className="search-bar">
             <Search size={18} />
-            <input 
-              type="text" 
+            <Input
+              ref={searchInputRef}
+              type="text"
               aria-label="Search projects"
-              placeholder="Search projects..." 
+              placeholder="Search projects, tags, plugins... (⌘K)"
               className="input"
               style={{ background: 'transparent', border: 'none' }}
               value={search}
@@ -565,14 +764,28 @@ function App() {
               onChange={e => setSearch(e.target.value)}
             />
           </div>
-          
-          <div style={{ display: 'flex', gap: '12px', alignItems: 'center', fontSize: '13px', color: 'var(--text-muted)' }}>
+
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', fontSize: '13px', color: 'var(--text-muted)' }}>
             <span style={{ display: 'flex', alignItems: 'center' }}>
-              <Folder size={14} style={{ marginRight: '4px' }} /> {projects.length} projects
+              <Folder size={14} style={{ marginRight: '4px' }} /> {filteredProjects.length}/{projects.length}
             </span>
-            
-            <select 
-              className="collection-select" 
+
+            <select
+              className="collection-select"
+              value={smartFilter}
+              onChange={e => setSmartFilter(e.target.value as any)}
+              title="Smart Filter Preset"
+            >
+              <option value="all">Smart: All</option>
+              <option value="has-bounce">Has Bounce</option>
+              <option value="no-bounce">No Bounce</option>
+              <option value="high-energy">High Energy</option>
+              <option value="active-bounce">Active + Bounce</option>
+              <option value="120-130">120–130 BPM</option>
+            </select>
+
+            <select
+              className="collection-select"
               value={filterStatus}
               onChange={e => setFilterStatus(e.target.value)}
             >
@@ -581,33 +794,33 @@ function App() {
               <option value="Done">Done</option>
               <option value="-">-</option>
             </select>
-            
-            <button 
+
+            <Button
               className={`button ${hideDone ? 'primary' : ''}`}
               style={{ padding: '6px 12px' }}
               onClick={() => setHideDone(!hideDone)}
             >
               Hide Done
-            </button>
+            </Button>
           </div>
           <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-            <button className="button" onClick={() => setIsSettingsOpen(true)}>
+            <Button variant="secondary" onClick={() => setIsSettingsOpen(true)}>
               <Settings size={16} /> Settings
-            </button>
-            <button className="button primary" onClick={loadData}>
+            </Button>
+            <Button onClick={loadData}>
               {loading ? 'Scanning...' : 'Scan Projects'}
-            </button>
+            </Button>
             <div style={{ width: '1px', height: '24px', background: 'var(--border-color)' }}></div>
-            <button aria-label="Toggle Sidebar" className="action-btn" onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)} title="Toggle Right Sidebar">
+            <Button variant="ghost" size="icon" aria-label="Toggle Sidebar" onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)} title="Toggle Right Sidebar">
               {isRightSidebarOpen ? <PanelRightClose size={18} color="var(--accent)" /> : <PanelRightOpen size={18} />}
-            </button>
+            </Button>
           </div>
         </div>
 
         <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
           {/* Left Navigation Sidebar */}
           <div className="left-sidebar">
-            <div 
+            <div
               className={`collection-item ${selectedCollectionId === 'dashboard' ? 'active' : ''}`}
               onClick={() => setSelectedCollectionId('dashboard')}
             >
@@ -615,7 +828,7 @@ function App() {
               <span>Dashboard</span>
             </div>
 
-            <div 
+            <div
               className={`collection-item ${selectedCollectionId === 'all' ? 'active' : ''}`}
               onClick={() => setSelectedCollectionId('all')}
               style={{ marginTop: '8px' }}
@@ -624,7 +837,7 @@ function App() {
               <span>All Projects</span>
             </div>
 
-            <div 
+            <div
               className={`collection-item ${selectedCollectionId === 'mindmap' ? 'active' : ''}`}
               onClick={() => setSelectedCollectionId('mindmap')}
               style={{ marginTop: '8px' }}
@@ -636,24 +849,24 @@ function App() {
             <div style={{ marginTop: '16px' }}>
               <div className="collection-header">
                 <span>Collections</span>
-                <button aria-label="New Collection" className="action-btn" onClick={() => setShowNewCollection(!showNewCollection)}>
+                <Button variant="ghost" size="icon" aria-label="New Collection" onClick={() => setShowNewCollection(!showNewCollection)}>
                   <Plus size={14} />
-                </button>
+                </Button>
               </div>
 
               {showNewCollection && (
                 <div style={{ background: 'rgba(0,0,0,0.2)', padding: '12px', borderRadius: '8px', marginBottom: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <input 
-                    className="input" 
-                    style={{ padding: '6px', fontSize: '12px' }} 
-                    placeholder="Collection Name" 
+                  <Input
+                    className="input"
+                    style={{ padding: '6px', fontSize: '12px' }}
+                    placeholder="Collection Name"
                     value={newCollectionName}
                     onChange={e => setNewCollectionName(e.target.value)}
                     autoFocus
                   />
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    <select 
-                      className="collection-select" 
+                    <select
+                      className="collection-select"
                       style={{ flex: 1 }}
                       value={newCollectionType}
                       onChange={e => setNewCollectionType(e.target.value as any)}
@@ -662,14 +875,14 @@ function App() {
                       <option value="album">Album</option>
                       <option value="playlist">Playlist</option>
                     </select>
-                    <button className="button primary" style={{ padding: '4px 8px', fontSize: '12px' }} onClick={createCollection}>Add</button>
+                    <Button style={{ padding: '4px 8px', fontSize: '12px' }} onClick={createCollection}>Add</Button>
                   </div>
                 </div>
               )}
 
               {(dbData.collections || []).map(col => (
-                <div 
-                  key={col.id} 
+                <div
+                  key={col.id}
                   className={`collection-item ${selectedCollectionId === col.id ? 'active' : ''}`}
                   onClick={() => setSelectedCollectionId(col.id)}
                 >
@@ -684,7 +897,7 @@ function App() {
               <div className="collection-header">
                 <span>Folders</span>
               </div>
-              
+
               {/* Dynamic Folders */}
               {(() => {
                 const folders: Record<string, number> = {};
@@ -693,7 +906,7 @@ function App() {
                   folders[p.topFolder]++;
                 });
                 return Object.keys(folders).sort().map(folder => (
-                  <div 
+                  <div
                     key={folder}
                     className={`collection-item ${selectedCollectionId === 'folder:' + folder ? 'active' : ''}`}
                     onClick={() => setSelectedCollectionId('folder:' + folder)}
@@ -710,7 +923,7 @@ function App() {
               <div className="collection-header">
                 <span>Tags</span>
               </div>
-              
+
               {/* Dynamic Tags */}
               {(() => {
                 const tagCounts: Record<string, number> = {};
@@ -723,7 +936,7 @@ function App() {
                   }
                 });
                 return Object.keys(tagCounts).sort().map(tag => (
-                  <div 
+                  <div
                     key={tag}
                     className={`collection-item ${selectedCollectionId === 'tag:' + tag ? 'active' : ''}`}
                     onClick={() => setSelectedCollectionId('tag:' + tag)}
@@ -737,9 +950,11 @@ function App() {
             </div>
           </div>
 
-          <div className="main-content">
+          <div className="main-content" style={{ overflowY: selectedCollectionId === 'dashboard' ? 'auto' : 'hidden' }}>
             {selectedCollectionId === 'dashboard' ? (
-              <Dashboard projects={projects} dbData={dbData} onProjectClick={(p) => { setSelectedCollectionId('all'); handleProjectSelect(p); }} updateArtistProfile={updateArtistProfile} />
+              <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><Loader2 className="animate-spin" size={24} /></div>}>
+                <Dashboard projects={projects} dbData={dbData} privacyMode={privacyMode} onProjectClick={(p) => { setSelectedCollectionId('all'); handleProjectSelect(p); }} updateArtistProfile={updateArtistProfile} />
+              </Suspense>
             ) : (
               <>
                 {selectedCollectionId !== 'all' && (
@@ -760,8 +975,8 @@ function App() {
                           </div>
                         </div>
                         <div>
-                          <select 
-                            className="collection-select" 
+                          <select
+                            className="collection-select"
                             style={{ padding: '6px 12px', fontSize: '13px' }}
                             value={activeCol.status || 'Draft'}
                             onChange={(e) => updateCollectionStatus(activeCol.id, e.target.value)}
@@ -778,637 +993,733 @@ function App() {
                     );
                   })()
                 )}
-                
+
                 {projects.length === 0 && !loading ? (
                   <div className="empty-state">
                     <FolderOpen className="empty-icon" />
-                    <h3>{dbData.projectsDir ? 'No Projects Found' : 'No Folder Selected'}</h3>
+                    <h3>{(dbData.scanPaths?.length || dbData.projectsDir) ? 'No Projects Found' : 'No Folder Selected'}</h3>
                     <p>
-                      {dbData.projectsDir 
-                        ? 'No Ableton or FL Studio sets were found in the selected folder.' 
-                        : 'Click "Set Folder" to select your master projects directory.'}
+                      {(dbData.scanPaths?.length || dbData.projectsDir)
+                        ? 'No Ableton or FL Studio sets were found in the selected folder.'
+                        : 'Select your master projects directory to begin scanning.'}
                     </p>
-                    {!dbData.projectsDir && (
-                      <button className="button primary" style={{ marginTop: '16px' }} onClick={handleSelectDirectory}>
+                    {!(dbData.scanPaths?.length || dbData.projectsDir) && (
+                      <Button style={{ marginTop: '16px' }} onClick={handleSelectDirectory}>
                         Select Projects Folder
-                      </button>
+                      </Button>
                     )}
                   </div>
                 ) : selectedCollectionId === 'mindmap' ? (
-                  <ProjectGraph 
-                    projects={projects} 
-                    onProjectClick={(project) => {
-                      setSelectedProjectId(project.id);
-                      setIsRightSidebarOpen(true);
-                    }} 
-                  />
+                  <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><Loader2 className="animate-spin" size={24} /></div>}>
+                    <ProjectGraph
+                      projects={projects}
+                      onProjectClick={(project) => {
+                        setSelectedProjectId(project.id);
+                        setIsRightSidebarOpen(true);
+                      }}
+                    />
+                  </Suspense>
                 ) : (
-                  <div className="project-list">
-                <div className="table-header">
-                  <div></div> {/* Color */}
-                  <div>Name</div>
-                  <div style={{ textAlign: 'center' }}>BPM</div>
-                  <div style={{ textAlign: 'center' }}>Audio</div>
-                  <div style={{ textAlign: 'center' }}>Project</div>
-                  <div style={{ textAlign: 'center' }}>Folder</div>
-                  <div style={{ textAlign: 'center' }}>Modified</div>
-                  <div style={{ textAlign: 'center' }}>Status</div>
-                  <div></div> {/* Notes */}
-                  <div></div> {/* Heart */}
-                  <div></div> {/* Eye */}
-                  <div style={{ display: 'flex', justifyContent: 'center' }}>
-                  </div>
-                </div>
-                
-                <AnimatePresence mode="wait">
-                  <motion.div 
-                    key={selectedCollectionId}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0, transition: { duration: 0.15 } }}
-                  >
-                    {filteredProjects.map((project, index) => {
-                      const dbInfo = dbData.projects[project.id] || {};
-                      const statusClass = dbInfo.status === 'Active' ? 'active' : dbInfo.status === 'Done' ? 'done' : 'none';
-                      const relativeTime = getRelativeTime(project.lastModified);
+                  <div className="project-list" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                    <div className="table-header">
+                      <div></div> {/* Color */}
+                      <div style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }} onClick={() => handleSort('name')} title="Sort by Name">
+                        Name {sortBy === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : <ArrowUpDown size={11} style={{ opacity: 0.4 }} />}
+                      </div>
+                      <div style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('bpm')} title="Sort by BPM">
+                        BPM {sortBy === 'bpm' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                      </div>
+                      <div style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('key')} title="Sort by Camelot Key">
+                        Audio {sortBy === 'key' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                      </div>
+                      <div style={{ textAlign: 'center' }}>Project</div>
+                      <div style={{ textAlign: 'center' }}>Folder</div>
+                      <div style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('modified')} title="Sort by Last Modified">
+                        Modified {sortBy === 'modified' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                      </div>
+                      <div style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('status')} title="Sort by Status">
+                        Status {sortBy === 'status' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                      </div>
+                      <div></div> {/* Notes */}
+                      <div></div> {/* Heart */}
+                      <div></div> {/* Eye */}
+                      <div style={{ display: 'flex', justifyContent: 'center' }}>
+                      </div>
+                    </div>
 
-                      return (
-                        <motion.div 
-                          layout
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0, transition: { delay: Math.min(index * 0.03, 0.5), duration: 0.2, ease: "easeOut" } }}
-                          key={project.id} 
-                          className={`table-row ${selectedProjectId === project.id ? 'active-row' : ''}`}
-                        onClick={() => handleProjectSelect(project)}
-                      >
-                        {/* DAW Icon */}
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '20px' }} title={project.type === 'fl-studio' ? 'FL Studio' : 'Ableton Live'}>
-                          {project.type === 'fl-studio' ? (
-                            <FLStudioIcon size={18} color="#FF7A00" />
-                          ) : (
-                            <AbletonIcon size={18} color="var(--text-main)" />
-                          )}
-                        </div>
-                        
-                        {/* Name */}
-                        <div className="project-info" style={{ minWidth: 0 }}>
-                          <div className={`project-title ${dbInfo.hidden || privacyMode ? 'privacy-blur' : ''}`} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={project.name}>
-                            {project.name}
-                          </div>
-                          <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                            <div style={{ fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={project.topFolder}>
-                              {project.topFolder}
-                            </div>
-                            {(project.tags && project.tags.length > 0) || project.detectedKey || project.detectedEnergy || dbData.projects[project.id]?.key || dbData.projects[project.id]?.energy ? (
-                              <div style={{ display: 'flex', gap: '4px', overflow: 'hidden' }}>
-                                {project.tags && project.tags.map(tag => (
-                                  <span key={tag} style={{ fontSize: '10px', padding: '1px 4px', background: 'var(--accent)', color: '#000', borderRadius: '4px', whiteSpace: 'nowrap' }}>#{tag}</span>
-                                ))}
-                                {(project.detectedKey || dbData.projects[project.id]?.key) && (
-                                  <span style={{ fontSize: '10px', padding: '1px 4px', background: 'var(--health-green)', color: '#000', borderRadius: '4px', whiteSpace: 'nowrap' }}>{dbData.projects[project.id]?.key || project.detectedKey}</span>
-                                )}
-                                {(project.detectedEnergy || dbData.projects[project.id]?.energy) && (
-                                  <span style={{ fontSize: '10px', padding: '1px 4px', background: 'var(--health-orange)', color: '#000', borderRadius: '4px', whiteSpace: 'nowrap' }}>{dbData.projects[project.id]?.energy || project.detectedEnergy}</span>
+                    <div style={{ flex: 1, minHeight: 0 }}>
+                      <Virtuoso
+                        style={{ height: '100%' }}
+                        data={filteredProjects}
+                        itemContent={(_, project) => {
+                          const dbInfo = dbData.projects[project.id] || {};
+                          const statusClass = dbInfo.status === 'Active' ? 'active' : dbInfo.status === 'Done' ? 'done' : 'none';
+                          const relativeTime = getRelativeTime(project.lastModified);
+
+                          return (
+                            <div
+                              key={project.id}
+                              className={`table-row ${selectedProjectId === project.id ? 'active-row' : ''}`}
+                              onClick={() => handleProjectSelect(project)}
+                            >
+                              {/* DAW Icon */}
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '20px' }} title={project.type === 'fl-studio' ? 'FL Studio' : 'Ableton Live'}>
+                                {project.type === 'fl-studio' ? (
+                                  <FLStudioIcon size={18} color="#FF7A00" />
+                                ) : (
+                                  <AbletonIcon size={18} color="var(--text-main)" />
                                 )}
                               </div>
-                            ) : null}
-                          </div>
-                        </div>
 
-                        {/* BPM */}
-                        <div className="table-cell" style={{ textAlign: 'center', fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted)' }}>
-                          {project.bpm || '-'}
-                        </div>
+                              {/* Name */}
+                              <div className="project-info" style={{ minWidth: 0 }}>
+                                <div className={`project-title ${dbInfo.hidden || privacyMode ? 'privacy-blur' : ''}`} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={project.name}>
+                                  {project.name}
+                                </div>
+                                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                                  <div className={dbInfo.hidden || privacyMode ? 'privacy-blur' : ''} style={{ fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={project.topFolder}>
+                                    {project.topFolder}
+                                  </div>
+                                  {(project.tags && project.tags.length > 0) || project.detectedKey || project.detectedEnergy || dbData.projects[project.id]?.key || dbData.projects[project.id]?.energy ? (
+                                    <div style={{ display: 'flex', gap: '4px', overflow: 'hidden' }}>
+                                      {project.tags && project.tags.map(tag => (
+                                        <span key={tag} style={{ fontSize: '10px', padding: '1px 4px', background: 'var(--accent)', color: '#000', borderRadius: '4px', whiteSpace: 'nowrap' }}>#{tag}</span>
+                                      ))}
+                                      {(project.detectedKey || dbData.projects[project.id]?.key) && (
+                                        <span style={{ fontSize: '10px', padding: '1px 4px', background: 'var(--health-green)', color: '#000', borderRadius: '4px', whiteSpace: 'nowrap' }}>{dbData.projects[project.id]?.key || project.detectedKey}</span>
+                                      )}
+                                      {(project.detectedEnergy || dbData.projects[project.id]?.energy) && (
+                                        <span style={{ fontSize: '10px', padding: '1px 4px', background: 'var(--health-orange)', color: '#000', borderRadius: '4px', whiteSpace: 'nowrap' }}>{dbData.projects[project.id]?.energy || project.detectedEnergy}</span>
+                                      )}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              </div>
 
-                        {/* Audio */}
-                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          {project.wavFiles && project.wavFiles.length > 0 ? (
-                            <button 
-                              className="audio-btn" 
-                              onClick={(e) => { e.stopPropagation(); togglePlay(project.wavFiles[0].path, project.wavFiles[0].name); }}
-                            >
-                              {currentAudio?.path === project.wavFiles[0].path && isPlaying ? (
-                                <><Pause size={10} fill="currentColor" /> Pause</>
-                              ) : (
-                                <><Play size={10} fill="currentColor" /> Play</>
-                              )}
-                            </button>
-                          ) : (
-                            <span style={{ color: 'var(--text-muted)' }}>-</span>
-                          )}
-                        </div>
+                              {/* BPM */}
+                              <div className="table-cell" style={{ textAlign: 'center', fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted)' }}>
+                                {project.bpm || '-'}
+                              </div>
 
-                        {/* Project */}
-                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          <button className="button" style={{ padding: '4px 8px', fontSize: '11px', background: 'transparent' }} onClick={(e) => launchAbleton(e, project.projectFilePath || project.path)}>
-                            Project
-                          </button>
-                        </div>
+                              {/* Audio (draggable into DAW / Finder) */}
+                              <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                                {(() => {
+                                  const bounces = getProjectBounces(project);
+                                  if (bounces.length === 0) return <span style={{ color: 'var(--text-muted)' }}>-</span>;
+                                  const primary = bounces[0];
+                                  const isThisProjectAudio = currentAudio?.projectId
+                                    ? currentAudio.projectId === project.id && currentAudio.path === primary.path
+                                    : currentAudio?.path === primary.path;
+                                  return (
+                                    <Button
+                                      className="audio-btn"
+                                      draggable
+                                      title="Click to play • Drag into DAW or Finder"
+                                      onDragStart={(e) => {
+                                        e.preventDefault();
+                                        if (api?.startDrag) api.startDrag(primary.path);
+                                      }}
+                                      onClick={(e) => { e.stopPropagation(); togglePlay(primary.path, primary.name, project.id); }}
+                                    >
+                                      {isThisProjectAudio && isAudioLoading ? (
+                                        <><Loader2 className="animate-spin" size={10} style={{ marginRight: '4px' }} /> Loading</>
+                                      ) : isThisProjectAudio && isPlaying ? (
+                                        <><Pause size={10} fill="currentColor" /> Pause</>
+                                      ) : (
+                                        <><Play size={10} fill="currentColor" /> Play</>
+                                      )}
+                                    </Button>
+                                  );
+                                })()}
+                              </div>
 
-                        {/* Folder */}
-                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          <button aria-label="Open in Finder" className="action-btn" onClick={(e) => openInFinder(e, project.path)}>
-                            <FolderOpen size={14} />
-                          </button>
-                        </div>
+                              {/* Project */}
+                              <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                                <Button variant="secondary" style={{ padding: '4px 8px', fontSize: '11px', background: 'transparent' }} onClick={(e) => launchAbleton(e, project.projectFilePath || project.path, project.id)}>
+                                  Project
+                                </Button>
+                              </div>
 
-                        {/* Modified */}
-                        <div className="table-cell" style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '11px' }}>
-                          {relativeTime}
-                        </div>
+                              {/* Folder */}
+                              <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                                <Button variant="ghost" size="icon" aria-label="Open in Finder" onClick={(e) => openInFinder(e, project.path)}>
+                                  <FolderOpen size={14} />
+                                </Button>
+                              </div>
 
-                        {/* Status */}
-                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          <button aria-label="Toggle Status" className={`status-badge ${statusClass}`} onClick={(e) => { e.stopPropagation(); toggleStatus(project.id); }}>
-                            {dbInfo.status || '-'}
-                          </button>
-                        </div>
+                              {/* Modified */}
+                              <div className="table-cell" style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '11px' }}>
+                                {relativeTime}
+                              </div>
 
-                        {/* Notes */}
-                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          <button 
-                            aria-label="Notes" 
-                            className="action-btn" 
-                            title={dbInfo.notes ? "Has Notes" : "No Notes"}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleProjectSelect(project);
-                              if (api?.openNotesWindow) {
-                                api.openNotesWindow();
-                              } else {
-                                setIsRightSidebarOpen(true);
-                              }
-                            }}
-                          >
-                            <LayoutPanelLeft size={14} style={{ opacity: dbInfo.notes ? 1 : 0.3 }} />
-                          </button>
-                        </div>
+                              {/* Status */}
+                              <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                                <Button variant="outline" size="sm" aria-label="Toggle Status" className={`status-badge ${statusClass}`} onClick={(e) => { e.stopPropagation(); toggleStatus(project.id); }}>
+                                  {dbInfo.status || '-'}
+                                </Button>
+                              </div>
 
-                        {/* Heart */}
-                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          <button aria-label="Toggle Favorite" className="action-btn" onClick={(e) => toggleHeart(e, project.id)}>
-                            <Heart size={14} fill={dbInfo.heart ? '#ff3366' : 'none'} color={dbInfo.heart ? '#ff3366' : 'var(--text-muted)'} />
-                          </button>
-                        </div>
+                              {/* Notes */}
+                              <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                                <Button
+                                  aria-label="Notes"
+                                  className="action-btn"
+                                  title={dbInfo.notes ? "Has Notes" : "No Notes"}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleProjectSelect(project);
+                                    if (api?.openNotesWindow) {
+                                      api.openNotesWindow();
+                                    } else {
+                                      setIsRightSidebarOpen(true);
+                                    }
+                                  }}
+                                >
+                                  <LayoutPanelLeft size={14} style={{ opacity: dbInfo.notes ? 1 : 0.3 }} />
+                                </Button>
+                              </div>
 
-                        {/* Hide */}
-                        <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                          <button aria-label="Toggle Visibility" className="action-btn" onClick={(e) => { e.stopPropagation(); toggleHidden(project.id); }}>
-                            <EyeOff size={14} style={{ opacity: dbInfo.hidden ? 1 : 0.3 }} />
-                          </button>
-                        </div>
-                        
-                        {/* Empty Space for the sidebar toggle alignment */}
-                        <div></div>
-                      </motion.div>
-                    );
-                  })}
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-            )}
-            </>
+                              {/* Heart */}
+                              <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                                <Button variant="ghost" size="icon" aria-label="Toggle Favorite" onClick={(e) => toggleHeart(e, project.id)}>
+                                  <Heart size={14} fill={dbInfo.heart ? '#ff3366' : 'none'} color={dbInfo.heart ? '#ff3366' : 'var(--text-muted)'} />
+                                </Button>
+                              </div>
+
+                              {/* Hide */}
+                              <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
+                                <Button variant="ghost" size="icon" aria-label="Toggle Visibility" onClick={(e) => { e.stopPropagation(); toggleHidden(project.id); }}>
+                                  <EyeOff size={14} style={{ opacity: dbInfo.hidden ? 1 : 0.3 }} />
+                                </Button>
+                              </div>
+
+                              {/* Empty Space for the sidebar toggle alignment */}
+                              <div></div>
+                            </div>
+                          );
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
           {/* Sidebar */}
           <AnimatePresence>
-          {selectedProjectId && selectedProject && isRightSidebarOpen && (
-            <motion.div 
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 320, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
-              className="sidebar"
-              style={{ overflowX: 'hidden' }}
-            >
-              <div style={{ width: 320, display: 'flex', flexDirection: 'column', height: '100%' }}>
-              <div className="sidebar-header" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '24px 20px 16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', marginBottom: '4px' }}>
-                  {isRenaming ? (
-                    <input 
-                      autoFocus
-                      className="input"
-                      style={{ fontSize: '18px', padding: '4px 8px', flex: 1, marginRight: '8px' }}
-                      value={renameValue}
-                      onChange={(e) => setRenameValue(e.target.value)}
-                      onKeyDown={async (e) => {
-                        if (e.key === 'Enter') {
-                          if (renameValue.trim() && renameValue !== selectedProject.name && api) {
-                            const newName = renameValue.trim();
-                            const result = await api.renameProject(selectedProject.path, newName);
-                            if (result.success) {
-                              const newPath = result.newPath;
-                              // The project ID is its projectFilePath. We can derive the new ID by replacing the old path prefix.
-                              const newId = selectedProject.id.replace(selectedProject.path, newPath);
-                              
-                              // Optimistically update the UI for instant feedback
-                              setProjects(prev => prev.map(p => p.id === selectedProject.id ? { ...p, id: newId, name: newName, path: newPath } : p));
-                              setSelectedProjectId(newId);
-                              
-                              // We don't await loadData here because the filesystem watcher will trigger it automatically,
-                              // but we still want instant UI response.
-                            } else {
-                              alert("Failed to rename project: " + result.error);
-                            }
-                          }
-                          setIsRenaming(false);
-                        } else if (e.key === 'Escape') {
-                          setIsRenaming(false);
-                        }
-                      }}
-                      onBlur={() => setIsRenaming(false)}
-                    />
-                  ) : (
-                    <div className="sidebar-title" style={{ fontSize: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      {selectedProject.name}
-                      <button aria-label="Rename" className="action-btn" onClick={() => { setRenameValue(selectedProject.name); setIsRenaming(true); }}>
-                        <Edit3 size={14} />
-                      </button>
-                    </div>
-                  )}
-                  <button aria-label="Open Notes Window" className="action-btn" onClick={openNotesWindow} title="Pop out notes">
-                    <LayoutPanelLeft size={16} />
-                  </button>
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{selectedProject.topFolder}</div>
-                {selectedProject.tags && selectedProject.tags.length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
-                    {selectedProject.tags.map(tag => (
-                      <span key={tag} style={{ fontSize: '11px', padding: '2px 8px', background: 'var(--accent)', color: '#000', borderRadius: '12px' }}>#{tag}</span>
-                    ))}
-                  </div>
-                )}
-                
-                <div style={{ display: 'flex', gap: '16px', marginTop: '16px', fontSize: '11px', color: 'var(--text-muted)' }}>
-                  <span>💾 {selectedProject.backupCount} backups</span>
-                  <span>▶ {selectedDbInfo?.plays || 0} plays</span>
-                  <span>📂 {selectedDbInfo?.opens || 0} opens</span>
-                </div>
-                
-                {/* Key and Energy Auto Detect Display */}
-                {(selectedProject.detectedKey || selectedProject.detectedEnergy) && (
-                  <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
-                    {selectedProject.detectedKey && (
-                       <div style={{ flex: 1, padding: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                         Key: <strong style={{ color: '#fff' }}>{selectedProject.detectedKey}</strong>
-                       </div>
-                    )}
-                    {selectedProject.detectedEnergy && (
-                       <div style={{ flex: 1, padding: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                         Energy: <strong style={{ color: '#fff' }}>{selectedProject.detectedEnergy}</strong>
-                       </div>
-                    )}
-                  </div>
-                )}
+            {selectedProjectId && selectedProject && isRightSidebarOpen && (
+              <motion.div
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: 320, opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
+                className="sidebar"
+                style={{ overflowX: 'hidden' }}
+              >
+                <div style={{ width: 320, display: 'flex', flexDirection: 'column', height: '100%' }}>
+                  <div className="sidebar-header" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '24px 20px 16px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', marginBottom: '4px' }}>
+                      {isRenaming ? (
+                        <Input
+                          autoFocus
+                          className="input"
+                          style={{ fontSize: '18px', padding: '4px 8px', flex: 1, marginRight: '8px' }}
+                          value={renameValue}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          onKeyDown={async (e) => {
+                            if (e.key === 'Enter') {
+                              if (renameValue.trim() && renameValue !== selectedProject.name && api) {
+                                const newName = renameValue.trim();
+                                const result = await api.renameProject(selectedProject.path, newName);
+                                if (result.success) {
+                                  const oldPath = selectedProject.path;
+                                  const newPath = result.newPath;
+                                  const oldId = selectedProject.id;
+                                  const newId = oldId.replace(oldPath, newPath);
+                                  const remap = (p: string) => p.startsWith(oldPath) ? newPath + p.slice(oldPath.length) : p;
 
-                {/* Collections / Playlists */}
-                {dbData.collections && dbData.collections.length > 0 && (
-                  <div style={{ marginTop: '16px' }}>
-                    <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '8px' }}>Add to Collections</div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                      {dbData.collections.map(col => {
-                        const inCol = col.projects.includes(selectedProject.id);
-                        return (
-                          <button 
-                            key={col.id} 
-                            onClick={() => toggleProjectInCollection(col.id, selectedProject.id)}
-                            style={{ 
-                              fontSize: '11px', 
-                              padding: '4px 10px', 
-                              borderRadius: '12px', 
-                              background: inCol ? 'var(--accent)' : 'rgba(255,255,255,0.05)', 
-                              color: inCol ? '#000' : '#fff',
-                              border: 'none',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '4px'
-                            }}
-                          >
-                            {inCol ? <Check size={12} /> : <Plus size={12} />} {col.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-              
-              <div className="notes-area" style={{ padding: '0 20px 20px', gap: '20px' }}>
-                
-                {/* Bounces */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Bounce</div>
-                  {selectedProject.wavFiles && selectedProject.wavFiles.length > 0 ? (
-                    <>
-                      <select 
-                        className="collection-select" 
-                        style={{ width: '100%', padding: '10px', fontSize: '13px', marginBottom: '4px' }}
-                        onChange={(e) => {
-                          if (currentAudio) togglePlay(e.target.value, e.target.options[e.target.selectedIndex].text);
-                          else setCurrentAudio({ path: e.target.value, name: e.target.options[e.target.selectedIndex].text });
-                        }}
-                        value={currentAudio?.path || selectedProject.wavFiles[0].path}
-                      >
-                        {selectedProject.wavFiles.map((w, i) => (
-                          <option key={i} value={w.path}>{w.name}</option>
-                        ))}
-                      </select>
-                      <div style={{ display: 'flex', gap: '8px' }}>
-                        <button 
-                          className="button primary" 
-                          style={{ flex: 1, justifyContent: 'center', padding: '12px' }}
-                          onClick={() => {
-                            const isCurrentProjectAudio = selectedProject.wavFiles.some(w => w.path === currentAudio?.path);
-                            const target = isCurrentProjectAudio && currentAudio ? currentAudio : selectedProject.wavFiles[0];
-                            togglePlay(target.path, target.name);
-                          }}
-                        >
-                          {isPlaying && selectedProject.wavFiles.some(w => w.path === currentAudio?.path) ? <><Pause size={16} fill="currentColor" /> Pause</> : <><Play size={16} fill="currentColor" /> Play</>}
-                        </button>
-                        <button 
-                          className="button" 
-                          style={{ padding: '12px', background: 'rgba(255,255,255,0.1)' }}
-                          title="Send to Sample Vault"
-                          onClick={async () => {
-                            if (!dbData.sampleVaultPath) {
-                              alert('Please set a Sample Vault Location in Settings first!');
-                              return;
-                            }
-                            if (api) {
-                              const target = currentAudio || selectedProject.wavFiles[0];
-                              const res = await api.sendToVault(target.path, dbData.sampleVaultPath, selectedProject.name);
-                              if (res.success) {
-                                alert('Copied to Sample Vault!');
-                              } else {
-                                alert('Failed to copy: ' + res.error);
-                              }
-                            }
-                          }}
-                        >
-                          <Disc size={16} />
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', textAlign: 'center' }}>
-                      No bounces found
-                    </div>
-                  )}
-                </div>
-
-                {/* Notes */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Notes (Markdown)</div>
-                    <div style={{ display: 'flex', gap: '4px' }}>
-                      <button aria-label="Edit Notes" className="action-btn" style={{ padding: '4px' }} onClick={() => setIsEditingNotes(!isEditingNotes)}>
-                        {isEditingNotes ? <Check size={14} color="var(--health-green)" /> : <Edit3 size={14} />}
-                      </button>
-                      <button aria-label="Open Notes Window" className="action-btn" onClick={openNotesWindow} title="Pop out notes">
-                        <LayoutPanelLeft size={14} />
-                      </button>
-                    </div>
-                  </div>
-                  {isEditingNotes ? (
-                    <textarea 
-                      className="note-input" 
-                      placeholder="Support markdown..."
-                      value={selectedDbInfo?.notes || ''}
-                      onChange={(e) => updateNotes(selectedProject.id, e.target.value)}
-                      style={{ minHeight: '120px' }}
-                      autoFocus
-                    />
-                  ) : (
-                    <div 
-                      className="note-input" 
-                      style={{ minHeight: '120px', cursor: 'text', overflowY: 'auto' }}
-                      onClick={() => setIsEditingNotes(true)}
-                    >
-                      {selectedDbInfo?.notes ? (
-                        <div className="markdown-body" style={{ fontSize: '13px' }}>
-                          <ReactMarkdown>{selectedDbInfo.notes}</ReactMarkdown>
-                        </div>
-                      ) : (
-                        <span style={{ color: 'var(--text-muted)' }}>Click to add markdown notes...</span>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Moodboard */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Moodboard</div>
-                    <button aria-label="Add Image" className="action-btn" style={{ padding: '4px' }} onClick={async () => {
-                      if (api) {
-                        const res = await api.addMoodboardImage(selectedProject.path);
-                        if (res.success) {
-                          await loadData();
-                        }
-                      }
-                    }}>
-                      <Plus size={14} />
-                    </button>
-                  </div>
-                  {selectedProject.moodboardImages && selectedProject.moodboardImages.length > 0 ? (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-                      {selectedProject.moodboardImages.map((imgPath, idx) => (
-                        <div key={idx} style={{ 
-                          width: '100%', paddingBottom: '100%', position: 'relative', 
-                          borderRadius: '8px', overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.3)' 
-                        }}>
-                          <img 
-                            src={`file://${imgPath}`} 
-                            style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }} 
-                            alt="Moodboard" 
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', textAlign: 'center' }}>
-                      Click + to add inspiration images
-                    </div>
-                  )}
-                </div>
-
-                {/* Milestones */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Milestones</div>
-                    <button aria-label="Save Milestone" className="action-btn" style={{ padding: '4px' }} onClick={() => {
-                      setShowingMilestoneInput(!showingMilestoneInput);
-                      setMilestoneNote('');
-                    }}>
-                      <Plus size={14} />
-                    </button>
-                  </div>
-                  
-                  {showingMilestoneInput && (
-                    <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
-                      <input 
-                        autoFocus
-                        className="input"
-                        style={{ flex: 1, padding: '6px 8px', fontSize: '12px', background: 'rgba(0,0,0,0.3)', border: '1px solid var(--glass-border)' }}
-                        placeholder="Milestone note... (Enter to save)"
-                        value={milestoneNote}
-                        onChange={e => setMilestoneNote(e.target.value)}
-                        onKeyDown={async e => {
-                          if (e.key === 'Enter' && milestoneNote.trim() && api) {
-                            const wavPath = selectedProject.wavFiles && selectedProject.wavFiles.length > 0 ? selectedProject.wavFiles[0].path : null;
-                            const res = await api.saveMilestone(selectedProject.path, milestoneNote.trim(), wavPath);
-                            if (res.success) {
-                              setShowingMilestoneInput(false);
-                              setMilestoneNote('');
-                              await loadData();
-                            } else {
-                              alert('Failed to save milestone: ' + res.error);
-                            }
-                          } else if (e.key === 'Escape') {
-                            setShowingMilestoneInput(false);
-                            setMilestoneNote('');
-                          }
-                        }}
-                      />
-                    </div>
-                  )}
-                  
-                  {selectedProject.milestones && selectedProject.milestones.length > 0 ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      {selectedProject.milestones.map((ms, idx) => (
-                        <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '8px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span style={{ fontSize: '13px', fontWeight: 'bold' }}>{ms.note}</span>
-                            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                              {new Date(ms.timestamp).toLocaleDateString()}
-                            </span>
-                          </div>
-                          <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                            {ms.hasAudio && (
-                              <>
-                                <button className="button" style={{ flex: 1, padding: '4px 8px', fontSize: '12px' }} onClick={(e) => {
-                                  e.stopPropagation();
-                                  setCompareAB(null);
-                                  const bouncePath = `${selectedProject.path}/.sxm/milestones/${ms.id}/bounce.wav`;
-                                  togglePlay(bouncePath, `${ms.note} Audio`);
-                                }}>
-                                  <Play size={12} /> Play
-                                </button>
-                                {selectedProject.wavFiles && selectedProject.wavFiles.length > 0 && (
-                                  <button className="button primary" style={{ flex: 1, padding: '4px 8px', fontSize: '12px', background: 'var(--accent)' }} onClick={(e) => {
-                                    e.stopPropagation();
-                                    const msBouncePath = `${selectedProject.path}/.sxm/milestones/${ms.id}/bounce.wav`;
-                                    const latestBounce = selectedProject.wavFiles[0];
-                                    
-                                    setCurrentAudio({ path: latestBounce.path, name: latestBounce.name, forcePlay: true });
-                                    setCompareAB({
-                                      milestoneAudioPath: msBouncePath,
-                                      milestoneName: ms.note,
-                                      activeTrack: 'A'
-                                    });
-                                  }}>
-                                    Compare A/B
-                                  </button>
-                                )}
-                              </>
-                            )}
-                            <button className="button" style={{ flex: 1, padding: '4px 8px', fontSize: '12px', background: 'rgba(255,255,255,0.1)' }} onClick={async (e) => {
-                              e.stopPropagation();
-                              if (confirm(`Are you sure you want to restore this milestone? Your current project file will be backed up.`)) {
-                                if (api) {
-                                  const res = await api.restoreMilestone(selectedProject.path, ms.id);
-                                  if (res.success) {
-                                    alert('Milestone restored!');
-                                    await loadData();
-                                  } else {
-                                    alert('Failed to restore: ' + res.error);
+                                  // Migrate dbData metadata (notes, heart, status, markers, plays, opens) and collection memberships
+                                  const nextProjectsDb = { ...dbData.projects };
+                                  if (nextProjectsDb[oldId]) {
+                                    const oldEntry = nextProjectsDb[oldId];
+                                    const remappedMarkers = oldEntry.markers
+                                      ? Object.fromEntries(Object.entries(oldEntry.markers).map(([k, v]) => [remap(k), v]))
+                                      : undefined;
+                                    nextProjectsDb[newId] = { ...oldEntry, ...(remappedMarkers ? { markers: remappedMarkers } : {}) };
+                                    delete nextProjectsDb[oldId];
                                   }
+                                  const nextCollections = (dbData.collections || []).map(col => ({
+                                    ...col,
+                                    projects: col.projects.map(pid => pid === oldId ? newId : pid)
+                                  }));
+                                  saveDb({ ...dbData, projects: nextProjectsDb, collections: nextCollections });
+
+                                  // Optimistically update all project paths for instant feedback
+                                  setProjects(prev => prev.map(p => p.id === oldId ? {
+                                    ...p,
+                                    id: newId,
+                                    name: newName,
+                                    path: newPath,
+                                    projectFilePath: p.projectFilePath ? remap(p.projectFilePath) : undefined,
+                                    wavFiles: p.wavFiles.map(w => ({ ...w, path: remap(w.path) })),
+                                    projectFiles: p.projectFiles.map(pf => ({ ...pf, path: remap(pf.path) })),
+                                    moodboardImages: p.moodboardImages?.map(remap)
+                                  } : p));
+                                  setSelectedProjectId(newId);
+                                } else {
+                                  alert("Failed to rename project: " + result.error);
                                 }
                               }
-                            }}>
-                              <SkipBack size={12} /> Restore
-                            </button>
-                          </div>
+                              setIsRenaming(false);
+                            } else if (e.key === 'Escape') {
+                              setIsRenaming(false);
+                            }
+                          }}
+                          onBlur={() => setIsRenaming(false)}
+                        />
+                      ) : (
+                        <div className={`sidebar-title ${selectedDbInfo?.hidden || privacyMode ? 'privacy-blur' : ''}`} style={{ fontSize: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          {selectedProject.name}
+                          <Button variant="ghost" size="icon" aria-label="Rename" onClick={() => { setRenameValue(selectedProject.name); setIsRenaming(true); }}>
+                            <Edit3 size={14} />
+                          </Button>
                         </div>
-                      ))}
+                      )}
+                      <Button variant="ghost" size="icon" aria-label="Open Notes Window" onClick={openNotesWindow} title="Pop out notes">
+                        <LayoutPanelLeft size={16} />
+                      </Button>
                     </div>
-                  ) : (
-                    <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', textAlign: 'center' }}>
-                      No milestones saved. Click + to version control your project.
-                    </div>
-                  )}
-                </div>
-
-                {/* Project Files */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    Project Files ({selectedProject.projectFiles?.length || 0}) - double-click to open
-                  </div>
-                  <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px', border: '1px solid var(--glass-border)', borderRadius: '8px', padding: '8px', background: 'rgba(0,0,0,0.2)' }}>
-                    {selectedProject.projectFiles?.map((pf, i) => (
-                      <div 
-                        key={i} 
-                        style={{ padding: '8px', fontSize: '12px', cursor: 'pointer', borderRadius: '4px' }}
-                        className="project-file-item"
-                        onDoubleClick={(e) => launchAbleton(e, pf.path)}
-                      >
-                        <div style={{ color: 'var(--text-main)', marginBottom: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{pf.name}</div>
-                        <div style={{ color: 'var(--text-muted)', fontSize: '10px' }}>{getRelativeTime(pf.modified)}</div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{selectedProject.topFolder}</div>
+                    {selectedProject.tags && selectedProject.tags.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                        {selectedProject.tags.map(tag => (
+                          <span key={tag} style={{ fontSize: '11px', padding: '2px 8px', background: 'var(--accent)', color: '#000', borderRadius: '12px' }}>#{tag}</span>
+                        ))}
                       </div>
-                    ))}
+                    )}
+
+                    <div style={{ display: 'flex', gap: '16px', marginTop: '16px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                      <span>💾 {selectedProject.backupCount} backups</span>
+                      <span>▶ {selectedDbInfo?.plays || 0} plays</span>
+                      <span>📂 {selectedDbInfo?.opens || 0} opens</span>
+                    </div>
+
+                    {/* Key, Energy & Loudness (LUFS / Peak) Auto Detect Display */}
+                    {(selectedProject.detectedKey || selectedProject.detectedEnergy || selectedProject.detectedLufs !== undefined) && (
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginTop: '16px', width: '100%' }}>
+                        {selectedProject.detectedKey && (
+                          <div style={{ padding: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                            Key: <strong style={{ color: 'var(--text-main)' }}>{selectedProject.detectedKey}</strong>
+                          </div>
+                        )}
+                        {selectedProject.detectedEnergy && (
+                          <div style={{ padding: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                            Energy: <strong style={{ color: 'var(--text-main)' }}>{selectedProject.detectedEnergy}</strong>
+                          </div>
+                        )}
+                        {selectedProject.detectedLufs != null && (
+                          <div style={{ padding: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                            LUFS: <strong style={{ color: 'var(--accent)' }}>{selectedProject.detectedLufs}</strong>
+                          </div>
+                        )}
+                        {selectedProject.detectedPeakDb != null && (
+                          <div style={{ padding: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                            Peak: <strong style={{ color: selectedProject.detectedPeakDb > -0.3 ? 'var(--health-red)' : 'var(--text-main)' }}>{selectedProject.detectedPeakDb} dB</strong>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Detected VST / AU Plugins */}
+                    {selectedProject.plugins && selectedProject.plugins.length > 0 && (
+                      <div style={{ marginTop: '16px', width: '100%' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '6px' }}>Plugins ({selectedProject.plugins.length})</div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', maxHeight: '72px', overflowY: 'auto' }}>
+                          {selectedProject.plugins.map(plug => (
+                            <span
+                              key={plug}
+                              onClick={() => { setSearch(plug); setSelectedCollectionId('all'); }}
+                              title={`Filter projects using ${plug}`}
+                              style={{ fontSize: '10px', padding: '2px 7px', background: 'rgba(255,255,255,0.07)', border: '1px solid var(--glass-border)', borderRadius: '10px', cursor: 'pointer', color: 'var(--text-main)' }}
+                            >
+                              {plug}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Collections / Playlists */}
+                    {dbData.collections && dbData.collections.length > 0 && (
+                      <div style={{ marginTop: '16px' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '8px' }}>Add to Collections</div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                          {dbData.collections.map(col => {
+                            const inCol = col.projects.includes(selectedProject.id);
+                            return (
+                              <Button
+                                key={col.id}
+                                onClick={() => toggleProjectInCollection(col.id, selectedProject.id)}
+                                style={{
+                                  fontSize: '11px',
+                                  padding: '4px 10px',
+                                  borderRadius: '12px',
+                                  background: inCol ? 'var(--accent)' : 'rgba(255,255,255,0.05)',
+                                  color: inCol ? '#000' : '#fff',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '4px'
+                                }}
+                              >
+                                {inCol ? <Check size={12} /> : <Plus size={12} />} {col.name}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="notes-area" style={{ padding: '0 20px 20px', gap: '20px' }}>
+
+                    {/* Bounces */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Bounce</div>
+                        <Button variant="ghost" size="sm" style={{ padding: '2px 8px', fontSize: '11px', height: '22px' }} onClick={() => handleLinkBounce(selectedProject.id)} title="Manually link an export file for this project">
+                          <Plus size={12} style={{ marginRight: '4px' }} /> Link Export
+                        </Button>
+                      </div>
+                      {(() => {
+                        const bounces = getProjectBounces(selectedProject);
+                        if (bounces.length === 0) {
+                          return (
+                            <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', textAlign: 'center' }}>
+                              No matching bounce found — click <strong>Link Export</strong> above
+                            </div>
+                          );
+                        }
+                        const isCurrentProjectAudio = bounces.some(w => w.path === currentAudio?.path) && (!currentAudio?.projectId || currentAudio.projectId === selectedProject.id);
+                        const activeBounce = isCurrentProjectAudio && currentAudio ? currentAudio : bounces[0];
+                        return (
+                          <>
+                            <select
+                              className="collection-select"
+                              style={{ width: '100%', padding: '10px', fontSize: '13px', marginBottom: '4px' }}
+                              onChange={(e) => {
+                                togglePlay(e.target.value, e.target.options[e.target.selectedIndex].text, selectedProject.id);
+                              }}
+                              value={activeBounce.path}
+                            >
+                              {bounces.map((w, i) => (
+                                <option key={i} value={w.path}>{w.name}</option>
+                              ))}
+                            </select>
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                              <Button
+                                className="button primary"
+                                style={{ flex: 1, justifyContent: 'center', padding: '12px' }}
+                                onClick={() => togglePlay(activeBounce.path, activeBounce.name, selectedProject.id)}
+                              >
+                                {isCurrentProjectAudio && isAudioLoading ? (
+                                  <><Loader2 className="animate-spin" size={16} style={{ marginRight: '8px' }} /> Loading...</>
+                                ) : isPlaying && isCurrentProjectAudio ? <><Pause size={16} fill="currentColor" style={{ marginRight: '8px' }} /> Pause</> : <><Play size={16} fill="currentColor" style={{ marginRight: '8px' }} /> Play</>}
+                              </Button>
+                              <Button
+                                className="button"
+                                draggable
+                                style={{ padding: '12px', background: 'rgba(255,255,255,0.08)', cursor: 'grab' }}
+                                title="Drag bounce into DAW or Finder"
+                                onDragStart={(e) => {
+                                  e.preventDefault();
+                                  if (api?.startDrag) api.startDrag(activeBounce.path);
+                                }}
+                              >
+                                <GripVertical size={16} />
+                              </Button>
+                              <Button
+                                className="button"
+                                style={{ padding: '12px', background: 'rgba(255,255,255,0.1)' }}
+                                title="Send to Sample Vault"
+                                onClick={async () => {
+                                  if (!dbData.sampleVaultPath) {
+                                    alert('Please set a Sample Vault Location in Settings first!');
+                                    return;
+                                  }
+                                  if (api) {
+                                    const res = await api.sendToVault(activeBounce.path, dbData.sampleVaultPath, selectedProject.name);
+                                    if (res.success) {
+                                      alert('Copied to Sample Vault!');
+                                    } else {
+                                      alert('Failed to copy: ' + res.error);
+                                    }
+                                  }
+                                }}
+                              >
+                                <Disc size={16} />
+                              </Button>
+                            </div>
+                          </>
+                        );
+                      })()}
+                    </div>
+
+                    {/* Notes */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Notes (Markdown)</div>
+                        <div style={{ display: 'flex', gap: '4px' }}>
+                          <Button variant="ghost" size="icon" aria-label="Edit Notes" style={{ padding: '4px' }} onClick={() => setIsEditingNotes(!isEditingNotes)}>
+                            {isEditingNotes ? <Check size={14} color="var(--health-green)" /> : <Edit3 size={14} />}
+                          </Button>
+                          <Button variant="ghost" size="icon" aria-label="Open Notes Window" onClick={openNotesWindow} title="Pop out notes">
+                            <LayoutPanelLeft size={14} />
+                          </Button>
+                        </div>
+                      </div>
+                      {isEditingNotes ? (
+                        <textarea
+                          className="note-input"
+                          placeholder="Support markdown..."
+                          value={selectedDbInfo?.notes || ''}
+                          onChange={(e) => updateNotes(selectedProject.id, e.target.value)}
+                          style={{ minHeight: '120px' }}
+                          autoFocus
+                        />
+                      ) : (
+                        <div
+                          className="note-input"
+                          style={{ minHeight: '120px', cursor: 'text', overflowY: 'auto' }}
+                          onClick={() => setIsEditingNotes(true)}
+                        >
+                          {selectedDbInfo?.notes ? (
+                            <div className="markdown-body" style={{ fontSize: '13px' }}>
+                              <ReactMarkdown remarkPlugins={[remarkGfm]}>{selectedDbInfo.notes}</ReactMarkdown>
+                            </div>
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)' }}>Click to add markdown notes...</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Moodboard */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Moodboard</div>
+                        <Button variant="ghost" size="icon" aria-label="Add Image" style={{ padding: '4px' }} onClick={async () => {
+                          if (api) {
+                            const res = await api.addMoodboardImage(selectedProject.path);
+                            if (res.success) {
+                              await loadData();
+                            }
+                          }
+                        }}>
+                          <Plus size={14} />
+                        </Button>
+                      </div>
+                      {selectedProject.moodboardImages && selectedProject.moodboardImages.length > 0 ? (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+                          {selectedProject.moodboardImages.map((imgPath, idx) => (
+                            <div key={idx} style={{
+                              width: '100%', paddingBottom: '100%', position: 'relative',
+                              borderRadius: '8px', overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.3)'
+                            }}>
+                              <img
+                                src={`file://${imgPath}`}
+                                style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                                alt="Moodboard"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', textAlign: 'center' }}>
+                          Click + to add inspiration images
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Milestones */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Milestones</div>
+                        <Button variant="ghost" size="icon" aria-label="Save Milestone" style={{ padding: '4px' }} onClick={() => {
+                          setShowingMilestoneInput(!showingMilestoneInput);
+                          setMilestoneNote('');
+                        }}>
+                          <Plus size={14} />
+                        </Button>
+                      </div>
+
+                      {showingMilestoneInput && (
+                        <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
+                          <Input
+                            autoFocus
+                            className="input"
+                            style={{ flex: 1, padding: '6px 8px', fontSize: '12px', background: 'rgba(0,0,0,0.3)', border: '1px solid var(--glass-border)' }}
+                            placeholder="Milestone note... (Enter to save)"
+                            value={milestoneNote}
+                            onChange={e => setMilestoneNote(e.target.value)}
+                            onKeyDown={async e => {
+                              if (e.key === 'Enter' && milestoneNote.trim() && api) {
+                                const wavPath = selectedProject.wavFiles && selectedProject.wavFiles.length > 0 ? selectedProject.wavFiles[0].path : null;
+                                const res = await api.saveMilestone(selectedProject.path, milestoneNote.trim(), wavPath);
+                                if (res.success) {
+                                  setShowingMilestoneInput(false);
+                                  setMilestoneNote('');
+                                  await loadData();
+                                } else {
+                                  alert('Failed to save milestone: ' + res.error);
+                                }
+                              } else if (e.key === 'Escape') {
+                                setShowingMilestoneInput(false);
+                                setMilestoneNote('');
+                              }
+                            }}
+                          />
+                        </div>
+                      )}
+
+                      {selectedProject.milestones && selectedProject.milestones.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          {selectedProject.milestones.map((ms, idx) => (
+                            <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '8px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <span style={{ fontSize: '13px', fontWeight: 'bold' }}>{ms.note}</span>
+                                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                                  {new Date(ms.timestamp).toLocaleDateString()}
+                                </span>
+                              </div>
+                              <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+                                {ms.hasAudio && (
+                                  <>
+                                    <Button variant="secondary" style={{ flex: 1, padding: '4px 8px', fontSize: '12px' }} onClick={(e) => {
+                                      e.stopPropagation();
+                                      setCompareAB(null);
+                                      const bouncePath = `${selectedProject.path}/.sxm/milestones/${ms.id}/bounce${ms.audioExt || '.wav'}`;
+                                      togglePlay(bouncePath, `${ms.note} Audio`);
+                                    }}>
+                                      <Play size={12} /> Play
+                                    </Button>
+                                    {selectedProject.wavFiles && selectedProject.wavFiles.length > 0 && (
+                                      <Button style={{ flex: 1, padding: '4px 8px', fontSize: '12px', background: 'var(--accent)' }} onClick={(e) => {
+                                        e.stopPropagation();
+                                        const msBouncePath = `${selectedProject.path}/.sxm/milestones/${ms.id}/bounce${ms.audioExt || '.wav'}`;
+                                        const latestBounce = selectedProject.wavFiles[0];
+
+                                        setCurrentAudio({ path: latestBounce.path, name: latestBounce.name, forcePlay: true });
+                                        setCompareAB({
+                                          milestoneAudioPath: msBouncePath,
+                                          milestoneName: ms.note,
+                                          activeTrack: 'A'
+                                        });
+                                      }}>
+                                        Compare A/B
+                                      </Button>
+                                    )}
+                                  </>
+                                )}
+                                <Button variant="secondary" style={{ flex: 1, padding: '4px 8px', fontSize: '12px', background: 'rgba(255,255,255,0.1)' }} onClick={async (e) => {
+                                  e.stopPropagation();
+                                  if (confirm(`Are you sure you want to restore this milestone? Your current project file will be backed up.`)) {
+                                    if (api) {
+                                      const res = await api.restoreMilestone(selectedProject.path, ms.id);
+                                      if (res.success) {
+                                        alert('Milestone restored!');
+                                        await loadData();
+                                      } else {
+                                        alert('Failed to restore: ' + res.error);
+                                      }
+                                    }
+                                  }
+                                }}>
+                                  <SkipBack size={12} /> Restore
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', textAlign: 'center' }}>
+                          No milestones saved. Click + to version control your project.
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Project Files */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
+                      <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                        Project Files ({selectedProject.projectFiles?.length || 0}) - double-click to open
+                      </div>
+                      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px', border: '1px solid var(--glass-border)', borderRadius: '8px', padding: '8px', background: 'rgba(0,0,0,0.2)' }}>
+                        {selectedProject.projectFiles?.map((pf, i) => (
+                          <div
+                            key={i}
+                            style={{ padding: '8px', fontSize: '12px', cursor: 'pointer', borderRadius: '4px' }}
+                            className="project-file-item"
+                            onDoubleClick={(e) => launchAbleton(e, pf.path, selectedProject.id)}
+                          >
+                            <div style={{ color: 'var(--text-main)', marginBottom: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{pf.name}</div>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '10px' }}>{getRelativeTime(pf.modified)}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {selectedProject.type === 'fl-studio' && (
+                      <Button
+                        className="button primary"
+                        style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
+                        disabled={isRendering[selectedProject.id]}
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          if (!api || isRendering[selectedProject.id]) return;
+                          const flpPath = (selectedProject.projectFilePath && selectedProject.projectFilePath.toLowerCase().endsWith('.flp'))
+                            ? selectedProject.projectFilePath
+                            : selectedProject.projectFiles?.find(f => !f.path.includes('/Backup/') && f.name.toLowerCase().endsWith('.flp'))?.path;
+                          if (!flpPath) {
+                            alert("Could not find the .flp file in this project folder.");
+                            return;
+                          }
+
+                          setIsRendering(prev => ({ ...prev, [selectedProject.id]: true }));
+
+                          const result = await api.renderFLProject(flpPath);
+                          if (result.success) {
+                            // Re-scan to pick up the new FLAC file
+                            await loadData();
+                          } else {
+                            console.error("Render failed:", result.error);
+                            alert("Failed to render FLP. Please check console for details.");
+                          }
+
+                          setIsRendering(prev => ({ ...prev, [selectedProject.id]: false }));
+                        }}
+                      >
+                        {isRendering[selectedProject.id] ? (
+                          <><span className="spinner" style={{ marginRight: '8px' }}>⏳</span> Rendering to FLAC...</>
+                        ) : (
+                          <><Disc size={16} fill="currentColor" style={{ marginRight: '8px' }} /> Export to FLAC</>
+                        )}
+                      </Button>
+                    )}
+
+                    <Button
+                      className="button"
+                      style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
+                      onClick={(e) => openInFinder(e, selectedProject.path)}
+                    >
+                      Reveal in Finder
+                    </Button>
+
                   </div>
                 </div>
-
-                {selectedProject.type === 'fl-studio' && (
-                  <button 
-                    className="button primary" 
-                    style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
-                    disabled={isRendering[selectedProject.id]}
-                    onClick={async (e) => {
-                      e.stopPropagation();
-                      if (!api || isRendering[selectedProject.id]) return;
-                      const flpFile = selectedProject.projectFiles?.find(f => f.name.toLowerCase().endsWith('.flp'));
-                      if (!flpFile) {
-                        alert("Could not find the .flp file in this project folder.");
-                        return;
-                      }
-
-                      setIsRendering(prev => ({ ...prev, [selectedProject.id]: true }));
-                      
-                      const result = await api.renderFLProject(flpFile.path);
-                      if (result.success) {
-                        // Re-scan to pick up the new FLAC file
-                        await loadData();
-                      } else {
-                        console.error("Render failed:", result.error);
-                        alert("Failed to render FLP. Please check console for details.");
-                      }
-                      
-                      setIsRendering(prev => ({ ...prev, [selectedProject.id]: false }));
-                    }}
-                  >
-                    {isRendering[selectedProject.id] ? (
-                      <><span className="spinner" style={{ marginRight: '8px' }}>⏳</span> Rendering to FLAC...</>
-                    ) : (
-                      <><Disc size={16} fill="currentColor" style={{ marginRight: '8px' }} /> Export to FLAC</>
-                    )}
-                  </button>
-                )}
-
-                <button 
-                  className="button" 
-                  style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
-                  onClick={(e) => openInFinder(e, selectedProject.path)}
-                >
-                  Reveal in Finder
-                </button>
-
-              </div>
-              </div>
-            </motion.div>
-          )}
+              </motion.div>
+            )}
           </AnimatePresence>
         </div>
       </div>
@@ -1416,50 +1727,50 @@ function App() {
       {/* Bottom Audio Player */}
       <div className="bottom-player glass-panel">
         <div className="player-controls">
-          <button aria-label="Previous Song" className="action-btn" onClick={playPrevious}><SkipBack size={18} fill="currentColor" /></button>
-          <button className="play-btn" style={{ width: 36, height: 36 }} onClick={togglePlayGlobal} disabled={!currentAudio}>
-            {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" style={{ marginLeft: 3 }} />}
-          </button>
-          <button aria-label="Next Song" className="action-btn" onClick={playNext}><SkipForward size={18} fill="currentColor" /></button>
+          <Button variant="ghost" size="icon" aria-label="Previous Song" onClick={playPrevious}><SkipBack size={18} fill="currentColor" /></Button>
+          <Button className="play-btn" style={{ width: 36, height: 36, padding: 0 }} onClick={togglePlayGlobal} disabled={!currentAudio || isAudioLoading}>
+            {isAudioLoading ? <Loader2 className="animate-spin" size={18} /> : isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" style={{ marginLeft: 3 }} />}
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Next Song" onClick={playNext}><SkipForward size={18} fill="currentColor" /></Button>
           {compareAB && (
             <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(0,0,0,0.4)', borderRadius: '20px', padding: '4px', gap: '4px' }}>
-              <button 
+              <Button
                 className={`button ${compareAB.activeTrack === 'A' ? 'primary' : ''}`}
                 style={{ padding: '4px 12px', fontSize: '12px', borderRadius: '16px', background: compareAB.activeTrack === 'A' ? 'var(--accent)' : 'transparent', border: 'none' }}
                 onClick={() => setCompareAB({ ...compareAB, activeTrack: 'A' })}
               >
                 Current Mix
-              </button>
-              <button 
+              </Button>
+              <Button
                 className={`button ${compareAB.activeTrack === 'B' ? 'primary' : ''}`}
                 style={{ padding: '4px 12px', fontSize: '12px', borderRadius: '16px', background: compareAB.activeTrack === 'B' ? '#f59e0b' : 'transparent', border: 'none' }}
                 onClick={() => setCompareAB({ ...compareAB, activeTrack: 'B' })}
               >
                 {compareAB.milestoneName}
-              </button>
-              <button 
+              </Button>
+              <Button
                 className="action-btn"
                 style={{ padding: '4px', marginLeft: '4px' }}
                 onClick={() => setCompareAB(null)}
                 title="Close Comparison"
               >
                 <Network size={14} />
-              </button>
+              </Button>
             </div>
           )}
-          <button aria-label="Settings" className="action-btn" style={{ marginLeft: '12px' }} onClick={() => setIsSettingsOpen(true)}><Settings size={18} /></button>
+          <Button variant="ghost" size="icon" aria-label="Settings" style={{ marginLeft: '12px' }} onClick={() => setIsSettingsOpen(true)}><Settings size={18} /></Button>
         </div>
 
         <div className="player-info">
-          <div className="player-title" title={currentAudio?.name}>{currentAudio ? currentAudio.name : 'Select a project to play'}</div>
-          <div className="player-time">{formatTime(audioTime)} / {formatTime(audioDuration)}</div>
+          <div className={`player-title ${privacyMode ? 'privacy-blur' : ''}`} title={currentAudio?.name}>{currentAudio ? currentAudio.name : 'Select a project to play'}</div>
+          <PlayerTimeDisplay />
         </div>
 
         {/* Wavesurfer Container */}
         <div style={{ flex: 1, position: 'relative', overflow: 'visible', margin: '0 12px' }}>
-          <div 
-            className="player-waveform" 
-            ref={waveformRef} 
+          <div
+            className="player-waveform"
+            ref={waveformRef}
             style={{ background: 'transparent', height: '100%', cursor: 'pointer' }}
             onClick={(e) => {
               if (e.shiftKey && wavesurfer.current && audioDuration > 0) {
@@ -1475,16 +1786,19 @@ function App() {
 
           {/* Markers Layer */}
           {(() => {
-            const playingProject = projects.find(p => p.wavFiles?.some(w => w.path === currentAudio?.path));
+            const playingProject = projects.find(p =>
+              p.wavFiles?.some(w => w.path === currentAudio?.path) ||
+              (currentAudio?.path && p.path && currentAudio.path.startsWith(p.path + '/'))
+            );
             const playingProjectId = playingProject?.id;
             const markers = playingProjectId && currentAudio ? dbData.projects[playingProjectId]?.markers?.[currentAudio.path] || [] : [];
-            
+
             return (
               <>
                 {markers.map((marker, idx) => {
-                  const leftPct = (marker.time / audioDuration) * 100;
+                  const leftPct = audioDuration > 0 ? (marker.time / audioDuration) * 100 : 0;
                   return (
-                    <div 
+                    <div
                       key={idx}
                       className="marker-dot group"
                       style={{
@@ -1501,7 +1815,7 @@ function App() {
                       }}
                       onClick={(e) => {
                         e.stopPropagation();
-                        wavesurfer.current?.seekTo(marker.time / audioDuration);
+                        if (audioDuration > 0) wavesurfer.current?.seekTo(marker.time / audioDuration);
                       }}
                     >
                       <div className="marker-tooltip" style={{
@@ -1541,7 +1855,7 @@ function App() {
                     display: 'flex',
                     gap: '4px'
                   }}>
-                    <input 
+                    <Input
                       autoFocus
                       className="input"
                       style={{ fontSize: '11px', padding: '2px 6px', width: '120px' }}
@@ -1554,10 +1868,10 @@ function App() {
                           const projectData = dbData.projects[playingProjectId] || { active: false, hidden: false, status: '', colorTag: '', heart: false };
                           const projectMarkers = projectData.markers || {};
                           const trackMarkers = projectMarkers[currentAudio.path] || [];
-                          
+
                           const newMarker = { time: newMarkerTime, text: newMarkerText.trim() };
                           const updatedMarkers = { ...projectMarkers, [currentAudio.path]: [...trackMarkers, newMarker] };
-                          
+
                           const updatedDb = {
                             ...dbData,
                             projects: {
@@ -1568,7 +1882,7 @@ function App() {
                               }
                             }
                           };
-                          
+
                           setDbData(updatedDb);
                           saveDb(updatedDb);
                           setNewMarkerTime(null);
@@ -1586,13 +1900,13 @@ function App() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginLeft: '12px' }}>
-          <button aria-label="Toggle Mute" className="action-btn" style={{ padding: 0 }} onClick={() => setVolume(volume === 0 ? 1 : 0)}>
+          <Button variant="ghost" size="icon" aria-label="Toggle Mute" style={{ padding: 0 }} onClick={() => setVolume(volume === 0 ? 1 : 0)}>
             {volume === 0 ? <VolumeX size={18} color="var(--text-muted)" /> : <Volume2 size={18} color="var(--text-muted)" />}
-          </button>
-          <input 
-            type="range" 
-            min="0" max="1" step="0.01" 
-            value={volume} 
+          </Button>
+          <Input
+            type="range"
+            min="0" max="1" step="0.01"
+            value={volume}
             onChange={(e) => setVolume(parseFloat(e.target.value))}
             style={{ width: '60px', accentColor: 'var(--accent)' }}
           />
@@ -1601,15 +1915,17 @@ function App() {
 
       <AnimatePresence>
         {isSettingsOpen && (
-          <SettingsModal 
-            dbData={dbData}
-            setDbData={setDbData}
-            onClose={() => setIsSettingsOpen(false)}
-            api={api}
-            handleSelectTheme={handleSelectTheme}
-            privacyMode={privacyMode}
-            setPrivacyMode={setPrivacyMode}
-          />
+          <Suspense fallback={null}>
+            <SettingsModal
+              dbData={dbData}
+              setDbData={setDbData}
+              onClose={() => setIsSettingsOpen(false)}
+              api={api}
+              handleSelectTheme={handleSelectTheme}
+              privacyMode={privacyMode}
+              setPrivacyMode={setPrivacyMode}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
       <audio ref={compareAudioRef} style={{ display: 'none' }} />

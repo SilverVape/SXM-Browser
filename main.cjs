@@ -2,9 +2,6 @@ const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const chokidar = require('chokidar');
-const zlib = require('zlib');
-const { XMLParser } = require('fast-xml-parser');
-const nodemailer = require('nodemailer');
 const dotenv = require('dotenv');
 const { execFile } = require('child_process');
 const util = require('util');
@@ -70,13 +67,16 @@ function createNotesWindow() {
 }
 
 let tray = null;
-const { Menu, Tray } = require('electron');
+const { Menu, Tray, nativeImage } = require('electron');
 
 function createTray() {
-  // Use a generic icon for now, would typically be a 16x16 png
-  // In dev, we might not have the icon, so we use a fallback or skip if missing
-  const iconPath = path.join(__dirname, 'public/vite.svg'); // Just an existing fallback
-  if (fs.existsSync(iconPath)) {
+  const iconCandidates = [
+    path.join(__dirname, 'build/icon.png'),
+    path.join(__dirname, 'public/favicon.svg'),
+    path.join(__dirname, 'public/vite.svg')
+  ];
+  const iconPath = iconCandidates.find(p => fs.existsSync(p));
+  if (iconPath) {
     tray = new Tray(iconPath);
     const contextMenu = Menu.buildFromTemplate([
       { label: 'Show App', click: () => {
@@ -94,7 +94,7 @@ function createTray() {
 }
 
 const { startWatcher } = require('./mailer.cjs');
-const { analyzeAudioFile, findProjects, extractBPM, extractFLPBPM } = require('./scanner.cjs');
+const { analyzeAudioFile, findProjects, extractAbletonMeta, extractFLPMeta } = require('./scanner.cjs');
 
 app.whenReady().then(() => {
   createWindow();
@@ -138,25 +138,49 @@ function setupProjectWatcher(paths) {
   projectWatcher = chokidar.watch(paths, {
     depth: 3,
     ignoreInitial: true,
-    ignored: /(^|[\/\\])\../,
+    ignored: (filePath) => /(^|[\/\\])\./.test(filePath) || filePath.includes(`${path.sep}.sxm`),
   });
 
-  let timeout;
-  const triggerRefresh = () => {
-    clearTimeout(timeout);
-    timeout = setTimeout(() => {
-      if (mainWindow) {
-        mainWindow.webContents.send('projects-changed');
-      }
-    }, 1000);
+  const isRelevantFile = (filePath) => {
+    if (!filePath) return true;
+    const lower = filePath.toLowerCase();
+    return lower.endsWith('.als') || lower.endsWith('.flp') || lower.endsWith('.wav') || lower.endsWith('.mp3') || lower.endsWith('.flac');
   };
 
-  projectWatcher.on('addDir', triggerRefresh);
-  projectWatcher.on('unlinkDir', triggerRefresh);
-  projectWatcher.on('add', triggerRefresh);
-  projectWatcher.on('unlink', triggerRefresh);
-  projectWatcher.on('change', triggerRefresh);
+  let timeout;
+  const triggerRefresh = (filePath) => {
+    if (filePath && !isRelevantFile(filePath)) return;
+    clearTimeout(timeout);
+    timeout = setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('projects-changed');
+      }
+      if (notesWindow && !notesWindow.isDestroyed()) {
+        notesWindow.webContents.send('projects-changed');
+      }
+    }, 1200);
+  };
+
+  projectWatcher.on('addDir', () => triggerRefresh(null));
+  projectWatcher.on('unlinkDir', () => triggerRefresh(null));
+  projectWatcher.on('add', (p) => triggerRefresh(p));
+  projectWatcher.on('unlink', (p) => triggerRefresh(p));
+  projectWatcher.on('change', (p) => triggerRefresh(p));
 }
+
+ipcMain.on('ondragstart', (event, filePath) => {
+  if (!filePath || !fs.existsSync(filePath)) return;
+  const iconCandidates = [
+    path.join(__dirname, 'build/icon.png'),
+    path.join(__dirname, 'public/favicon.svg')
+  ];
+  const iconPath = iconCandidates.find(p => fs.existsSync(p));
+  const icon = iconPath ? nativeImage.createFromPath(iconPath).resize({ width: 32, height: 32 }) : nativeImage.createEmpty();
+  event.sender.startDrag({
+    file: filePath,
+    icon
+  });
+});
 
 ipcMain.handle('open-notes-window', () => {
   createNotesWindow();
@@ -166,8 +190,13 @@ ipcMain.handle('open-in-finder', (event, filePath) => {
   shell.showItemInFolder(filePath);
 });
 
-ipcMain.handle('launch-ableton', (event, filePath) => {
-  shell.openPath(filePath);
+ipcMain.handle('launch-ableton', async (event, filePath) => {
+  const err = await shell.openPath(filePath);
+  if (err) {
+    console.error('Error launching project:', err);
+    return { success: false, error: err };
+  }
+  return { success: true };
 });
 
 ipcMain.handle('select-directory', async () => {
@@ -182,6 +211,16 @@ ipcMain.handle('select-image-file', async () => {
     properties: ['openFile'],
     filters: [
       { name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'] }
+    ]
+  });
+  return result.canceled ? null : result.filePaths[0];
+});
+
+ipcMain.handle('select-audio-file', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    filters: [
+      { name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'aiff', 'm4a'] }
     ]
   });
   return result.canceled ? null : result.filePaths[0];
@@ -221,42 +260,64 @@ ipcMain.handle('rename-project', async (event, oldPath, newName) => {
 
 
 let metadataQueue = [];
+let metadataQueuedIds = new Set();
 let isProcessingQueue = false;
 
 async function processMetadataQueue() {
   if (isProcessingQueue || metadataQueue.length === 0) return;
   isProcessingQueue = true;
-  
-  const dbPath = path.join(app.getPath('userData'), 'sxm-db.json');
-  const cachePath = path.join(app.getPath('userData'), 'bpmCache.json');
+
+  const cachePath = path.join(app.getPath('userData'), 'bpm-cache.json');
+  let bpmCache = {};
+  try { bpmCache = JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch(e) {}
+  let cacheDirty = false;
+  let pendingBatch = [];
+
+  const flushBatch = () => {
+    if (pendingBatch.length > 0 && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('metadata-updated', pendingBatch);
+      pendingBatch = [];
+    }
+    if (cacheDirty) {
+      try { fs.writeFileSync(cachePath, JSON.stringify(bpmCache), 'utf8'); } catch(e) {}
+      cacheDirty = false;
+    }
+  };
 
   while (metadataQueue.length > 0) {
     const project = metadataQueue.shift();
+    metadataQueuedIds.delete(project.id);
     let updated = false;
-    
-    // Process BPM
-    if (!project.bpm) {
-      try {
-        if (project.type === 'ableton') {
-          const bpm = await extractBPM(project.projectFilePath);
-          if (bpm) { project.bpm = bpm; updated = true; }
-        } else if (project.type === 'fl-studio') {
-          const bpm = await extractFLPBPM(project.projectFilePath);
-          if (bpm) { project.bpm = bpm; updated = true; }
-        }
 
-        // Update bpmCache
-        if (updated) {
-           let bpmCache = {};
-           try { bpmCache = JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch(e) {}
-           bpmCache[project.projectFilePath] = { mtime: project.lastModified, bpm: project.bpm };
-           fs.writeFileSync(cachePath, JSON.stringify(bpmCache), 'utf8');
+    const cachedEntry = bpmCache[project.projectFilePath];
+    const alreadyMetaScanned = cachedEntry && cachedEntry.mtime === project.lastModified && cachedEntry.scanned;
+
+    // Process BPM & Plugins once per file mtime
+    if (!alreadyMetaScanned) {
+      try {
+        let meta = { bpm: null, plugins: [] };
+        if (project.type === 'ableton') {
+          meta = await extractAbletonMeta(project.projectFilePath);
+        } else if (project.type === 'fl-studio') {
+          meta = await extractFLPMeta(project.projectFilePath);
+        }
+        if (meta.bpm) project.bpm = meta.bpm;
+        project.plugins = meta.plugins || [];
+        bpmCache[project.projectFilePath] = {
+          mtime: project.lastModified,
+          bpm: project.bpm,
+          plugins: project.plugins,
+          scanned: true
+        };
+        cacheDirty = true;
+        if (meta.bpm || (meta.plugins && meta.plugins.length > 0)) {
+          updated = true;
         }
       } catch (e) {
-        console.error("Error extracting BPM in background:", e);
+        console.error("Error extracting DAW metadata in background:", e);
       }
     }
-    
+
     // Process Audio Analysis
     if (project.wavFiles && project.wavFiles.length > 0 && !project.detectedEnergy) {
       try {
@@ -265,18 +326,24 @@ async function processMetadataQueue() {
         if (result) {
           project.detectedKey = result.key;
           project.detectedEnergy = result.energy;
+          project.detectedLufs = result.lufs ?? null;
+          project.detectedPeakDb = result.peak_db ?? null;
           updated = true;
         }
       } catch (e) {
         console.error("Error extracting Audio in background:", e);
       }
     }
-    
-    if (updated && mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('metadata-updated', project);
+
+    if (updated) {
+      pendingBatch.push(project);
+      if (pendingBatch.length >= 8) {
+        flushBatch();
+      }
     }
   }
-  
+
+  flushBatch();
   isProcessingQueue = false;
 }
 
@@ -346,34 +413,41 @@ ipcMain.handle('save-milestone', async (event, projectPath, note, sourceWav) => 
   try {
     const fs = require('fs').promises;
     const path = require('path');
-    
-    // Find project file (.flp or .als)
+
+    // Find newest project file (.flp or .als)
     const files = await fs.readdir(projectPath);
-    const projFile = files.find(f => f.toLowerCase().endsWith('.flp') || f.toLowerCase().endsWith('.als'));
-    if (!projFile) return { success: false, error: 'No project file found' };
-    
+    const projCandidates = files.filter(f => f.toLowerCase().endsWith('.flp') || f.toLowerCase().endsWith('.als'));
+    if (projCandidates.length === 0) return { success: false, error: 'No project file found' };
+    const withStats = await Promise.all(projCandidates.map(async (f) => ({
+      name: f,
+      mtimeMs: (await fs.stat(path.join(projectPath, f))).mtimeMs
+    })));
+    withStats.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    const projFile = withStats[0].name;
+
     const timestamp = Date.now().toString();
     const milestonesDir = path.join(projectPath, '.sxm', 'milestones');
     const milestoneDir = path.join(milestonesDir, timestamp);
-    
+
     await fs.mkdir(milestoneDir, { recursive: true });
-    
+
     // Copy project file
     const projExt = path.extname(projFile);
     await fs.copyFile(path.join(projectPath, projFile), path.join(milestoneDir, `project${projExt}`));
-    
-    // Copy wav bounce if provided
+
+    // Copy wav/mp3/flac bounce if provided
     let hasAudio = false;
+    let audioExt = null;
     if (sourceWav) {
       try {
-        const audioExt = path.extname(sourceWav);
+        audioExt = path.extname(sourceWav);
         await fs.copyFile(sourceWav, path.join(milestoneDir, `bounce${audioExt}`));
         hasAudio = true;
       } catch (e) {
         console.error("Could not copy audio bounce:", e);
       }
     }
-    
+
     // Read and update manifest
     const manifestPath = path.join(milestonesDir, 'manifest.json');
     let manifest = [];
@@ -381,12 +455,13 @@ ipcMain.handle('save-milestone', async (event, projectPath, note, sourceWav) => 
       const data = await fs.readFile(manifestPath, 'utf8');
       manifest = JSON.parse(data);
     } catch (e) {}
-    
+
     manifest.push({
       id: timestamp,
       timestamp: parseInt(timestamp),
       note: note,
       hasAudio: hasAudio,
+      audioExt: audioExt,
       projectExt: projExt
     });
     
@@ -415,9 +490,18 @@ ipcMain.handle('restore-milestone', async (event, projectPath, milestoneId) => {
     
     const milestoneDir = path.join(milestonesDir, milestoneId);
     
-    // Find current project file to replace
+    // Find newest current project file to replace
     const files = await fs.readdir(projectPath);
-    const currProjFile = files.find(f => f.toLowerCase().endsWith('.flp') || f.toLowerCase().endsWith('.als'));
+    const projCandidates = files.filter(f => f.toLowerCase().endsWith('.flp') || f.toLowerCase().endsWith('.als'));
+    let currProjFile = null;
+    if (projCandidates.length > 0) {
+      const withStats = await Promise.all(projCandidates.map(async (f) => ({
+        name: f,
+        mtimeMs: (await fs.stat(path.join(projectPath, f))).mtimeMs
+      })));
+      withStats.sort((a, b) => b.mtimeMs - a.mtimeMs);
+      currProjFile = withStats[0].name;
+    }
     
     if (currProjFile) {
       // Backup current just in case!
@@ -458,9 +542,13 @@ ipcMain.handle('scan-projects', async (event, dirPaths) => {
       const projects = await findProjects(dirPath, dirPath, [], bpmCache);
       allProjects = allProjects.concat(projects);
       
-      // Enqueue projects missing metadata
+      // Enqueue projects missing metadata (deduplicated)
       for (const proj of projects) {
-        if (!proj.bpm || (proj.wavFiles && proj.wavFiles.length > 0 && !proj.detectedEnergy)) {
+        const cached = bpmCache[proj.projectFilePath];
+        const needsMeta = !(cached && cached.mtime === proj.lastModified && cached.scanned);
+        const needsAudio = proj.wavFiles && proj.wavFiles.length > 0 && !proj.detectedEnergy;
+        if ((needsMeta || needsAudio) && !metadataQueuedIds.has(proj.id)) {
+          metadataQueuedIds.add(proj.id);
           metadataQueue.push(proj);
         }
       }
@@ -488,6 +576,12 @@ ipcMain.handle('get-db-data', () => {
 ipcMain.handle('save-db-data', (event, data) => {
   const dbPath = path.join(app.getPath('userData'), 'sxm-db.json');
   fs.writeFileSync(dbPath, JSON.stringify(data, null, 2), 'utf8');
+  if (notesWindow && !notesWindow.isDestroyed() && event.sender !== notesWindow.webContents) {
+    notesWindow.webContents.send('projects-changed');
+  }
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender !== mainWindow.webContents) {
+    mainWindow.webContents.send('projects-changed');
+  }
   return true;
 });
 

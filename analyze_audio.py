@@ -34,11 +34,11 @@ def get_key_from_chroma(chroma):
         
         corr_maj = np.corrcoef(chroma_vals, shifted_maj)[0, 1]
         corr_min = np.corrcoef(chroma_vals, shifted_min)[0, 1]
-        
-        if corr_maj > best_corr:
+
+        if not np.isnan(corr_maj) and corr_maj > best_corr:
             best_corr = corr_maj
             best_key = f"{keys[i]} Major"
-        if corr_min > best_corr:
+        if not np.isnan(corr_min) and corr_min > best_corr:
             best_corr = corr_min
             best_key = f"{keys[i]} Minor"
             
@@ -53,10 +53,15 @@ def analyze(filepath):
         chroma = librosa.feature.chroma_stft(y=y, sr=sr)
         key = get_key_from_chroma(chroma)
         
-        # Extract Energy (RMS)
+        # Extract Energy (RMS), approximate integrated LUFS, and Peak dBFS
         rms = librosa.feature.rms(y=y)[0]
         mean_rms = float(np.mean(rms))
-        
+        rms_total = float(np.sqrt(np.mean(y ** 2))) if len(y) > 0 else 0.0
+        peak_amp = float(np.max(np.abs(y))) if len(y) > 0 else 0.0
+
+        lufs = round(20.0 * float(np.log10(rms_total)) - 0.691, 1) if rms_total > 1e-9 else None
+        peak_db = round(20.0 * float(np.log10(peak_amp)), 1) if peak_amp > 1e-9 else None
+
         if mean_rms > 0.15:
             energy = "High"
         elif mean_rms > 0.05:
@@ -69,7 +74,9 @@ def analyze(filepath):
             "bpm": 0,
             "key": key,
             "energy": energy,
-            "mean_rms": mean_rms
+            "mean_rms": mean_rms,
+            "lufs": lufs,
+            "peak_db": peak_db
         }
     except Exception as e:
         return {

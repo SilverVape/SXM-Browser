@@ -17,14 +17,32 @@ def main():
         # pyflp can sometimes fail with encoding errors on older FLP files
         proj = pyflp.parse(file_path)
         bpm = getattr(proj, 'tempo', None)
-        print(json.dumps({"bpm": bpm}))
+        plugins = set()
+        try:
+            for ch in getattr(proj, 'channels', []) or []:
+                plug = getattr(ch, 'plugin', None)
+                name = getattr(plug, 'name', None) or getattr(ch, 'internal_name', None)
+                if name and isinstance(name, str) and name.strip():
+                    plugins.add(name.strip())
+        except Exception:
+            pass
+        try:
+            for insert in getattr(proj, 'mixer', []) or []:
+                for slot in insert or []:
+                    plug = getattr(slot, 'plugin', None)
+                    name = getattr(plug, 'name', None) or getattr(slot, 'internal_name', None)
+                    if name and isinstance(name, str) and name.strip():
+                        plugins.add(name.strip())
+        except Exception:
+            pass
+        print(json.dumps({"bpm": bpm, "plugins": sorted(plugins)}))
     except Exception as e:
         # Exit with 0 so Node.js child_process doesn't throw a giant exception
         # Truncate the error message because pyflp exceptions can contain the entire binary file contents
         err_str = str(e)
         if len(err_str) > 200:
             err_str = err_str[:200] + "... (truncated)"
-        print(json.dumps({"error": err_str, "bpm": None}))
+        print(json.dumps({"error": err_str, "bpm": None, "plugins": []}))
         sys.exit(0)
 
 if __name__ == "__main__":
