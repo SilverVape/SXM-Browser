@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ActivityCalendar } from 'react-activity-calendar';
 import { format, subYears } from 'date-fns';
-import { Trophy, Flame, Library, Play, CheckCircle, Image as ImageIcon, Camera } from 'lucide-react';
+import { Trophy, Flame, Library, Play, CheckCircle, Image as ImageIcon, Camera, Percent, Music2, Drum, Disc3 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Button } from "@/components/ui/button";
 import type { Project, DbData, ProjectFile, ArtistProfile } from './App';
@@ -203,14 +203,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
           width: '100%',
           position: 'relative',
           background: profile.bannerType === 'image' ? `url("${profile.bannerValue}") center/cover no-repeat` : profile.bannerValue,
-          borderBottom: '1px solid var(--border)'
+          borderBottom: '1px solid var(--border)',
+          outline: '1px solid var(--img-outline)',
+          outlineOffset: -1
         }}
       >
         <div className="banner-controls" style={{ position: 'absolute', top: '16px', right: '16px', display: 'flex', gap: '8px', opacity: 0, transition: 'opacity 160ms var(--ease-out)' }}>
-          <Button variant="secondary" size="sm" className="bg-black/60 backdrop-blur-md border-white/10 hover:bg-black/80" onClick={handleBannerGradient}>
+          <Button variant="secondary" size="sm" style={{ color: '#ffffff' }} className="bg-black/60 backdrop-blur-md border-white/10 hover:bg-black/80" onClick={handleBannerGradient}>
             Change Gradient
           </Button>
-          <Button variant="secondary" size="sm" className="bg-black/60 backdrop-blur-md border-white/10 hover:bg-black/80" onClick={handleBannerChange}>
+          <Button variant="secondary" size="sm" style={{ color: '#ffffff' }} className="bg-black/60 backdrop-blur-md border-white/10 hover:bg-black/80" onClick={handleBannerChange}>
             <ImageIcon size={14} /> Upload Image/GIF
           </Button>
         </div>
@@ -228,6 +230,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
               borderRadius: '50%',
               background: profile.avatarUrl ? `url("${profile.avatarUrl}") center/cover no-repeat` : 'var(--surface-hover)',
               border: '4px solid var(--bg-color)',
+              outline: '1px solid var(--img-outline)',
+              outlineOffset: -1,
               position: 'relative',
               display: 'flex',
               alignItems: 'center',
@@ -241,71 +245,71 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
             onClick={handleAvatarChange}
           >
             {!profile.avatarUrl && profile.name.charAt(0).toUpperCase()}
-            <div className="avatar-overlay" style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0, transition: 'opacity 160ms var(--ease-out)' }}>
+            <div className="avatar-overlay" style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0, transition: 'opacity 160ms var(--ease-out)' }}>
               <Camera size={24} />
             </div>
           </div>
-          <div style={{ paddingBottom: '10px' }}>
+          <div style={{ paddingBottom: '10px', flex: 1, minWidth: 0 }}>
             <input
               value={profile.name}
               onChange={(e) => updateArtistProfile({ ...profile, name: e.target.value })}
-              style={{ fontSize: '32px', margin: 0, marginBottom: '4px', fontWeight: 'bold', background: 'transparent', border: 'none', color: 'var(--text-main)', outline: 'none', width: '100%' }}
+              style={{ fontSize: '32px', margin: 0, marginBottom: '4px', fontWeight: 'bold', background: 'transparent', border: 'none', color: 'var(--text-main)', width: '100%', borderRadius: '6px' }}
               placeholder="Artist Name"
             />
             <div style={{ color: 'var(--text-muted)', fontSize: '14px' }}>Welcome back. Keep the streak alive.</div>
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '32px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '16px', marginBottom: '32px' }}>
           <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
             <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <Library size={16} /> Total Projects
+              <Library size={16} color="var(--text-muted)" /> Total Projects
             </div>
-            <div style={{ fontSize: '32px', fontWeight: 'bold' }}>{projects.length}</div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--text-main)' }}>{projects.length}</div>
           </div>
           <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
             <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <Play size={16} /> Active WIPs
+              <Play size={16} color="var(--accent)" /> Active WIPs
             </div>
-            <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#ffb86c' }}>{activeProjects.length}</div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--text-main)' }}>{activeProjects.length}</div>
           </div>
           <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
             <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <CheckCircle size={16} /> Tracks Finished
+              <CheckCircle size={16} color="var(--health-green, #10b981)" /> Tracks Finished
             </div>
-            <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--accent)' }}>{doneProjects.length}</div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--text-main)' }}>{doneProjects.length}</div>
           </div>
           <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
             <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <Flame size={16} color="#ff5555" /> Current / Longest
+              <Flame size={16} color="var(--health-red, #ef4444)" /> Current / Longest
             </div>
-            <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#ff5555' }}>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--text-main)' }}>
               {currentStreak} <span style={{ fontSize: '18px', color: 'var(--text-muted)', fontWeight: 'normal' }}>/ {longestStreak} days</span>
             </div>
           </div>
           <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
             <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <span style={{ fontSize: '16px' }}>📊</span> Completion Rate
+              <Percent size={16} color="var(--health-green, #10b981)" /> Completion Rate
             </div>
-            <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--health-green)' }}>{analytics.completionRate}%</div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--text-main)' }}>{analytics.completionRate}%</div>
           </div>
           <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
             <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <span style={{ fontSize: '16px' }}>🎹</span> Signature Key
+              <Music2 size={16} color="#8b5cf6" /> Signature Key
             </div>
-            <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#bd93f9' }}>{analytics.mostUsedKey}</div>
+            <div style={{ fontSize: '28px', fontWeight: 'bold', color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{analytics.mostUsedKey}</div>
           </div>
           <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
             <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <span style={{ fontSize: '16px' }}>🥁</span> Signature BPM
+              <Drum size={16} color="#ec4899" /> Signature BPM
             </div>
-            <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#ff79c6' }}>{analytics.mostUsedBPM}</div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--text-main)' }}>{analytics.mostUsedBPM}</div>
           </div>
           <div className="stat-card" style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
             <div style={{ color: 'var(--text-muted)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <span style={{ fontSize: '16px' }}>💽</span> Total Sessions
+              <Disc3 size={16} color="var(--accent)" /> Total Sessions
             </div>
-            <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#f1fa8c' }}>{analytics.totalSessions}</div>
+            <div style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--text-main)' }}>{analytics.totalSessions}</div>
           </div>
         </div>
 
@@ -333,22 +337,22 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
-          <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-            <h2 style={{ fontSize: '16px', margin: 0, marginBottom: '16px', color: '#ffb86c' }}>Currently Focused (Active)</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px' }}>
+          <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '12px', border: '1px solid var(--border)', minWidth: 0 }}>
+            <h2 style={{ fontSize: '16px', margin: 0, marginBottom: '16px', color: 'var(--text-main)' }}>Currently Focused (Active)</h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {activeProjects.slice(0, 5).map(p => (
                 <div
                   key={p.id}
                   className="dashboard-project-item"
                   onClick={() => onProjectClick(p)}
-                  style={{ background: 'rgba(255,255,255,0.05)', padding: '12px', borderRadius: '8px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                  style={{ background: 'var(--overlay-1)', padding: '12px', borderRadius: '8px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}
                 >
-                  <div>
-                    <div className={privacyMode || dbData.projects[p.id]?.hidden ? 'privacy-blur' : ''} style={{ fontWeight: 500 }}>{p.name}</div>
-                    <div className={privacyMode || dbData.projects[p.id]?.hidden ? 'privacy-blur' : ''} style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.topFolder}</div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className={privacyMode || dbData.projects[p.id]?.hidden ? 'privacy-blur' : ''} style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
+                    <div className={privacyMode || dbData.projects[p.id]?.hidden ? 'privacy-blur' : ''} style={{ fontSize: '12px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.topFolder}</div>
                   </div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                     {p.projectFiles?.length || 0} saves
                   </div>
                 </div>
@@ -357,7 +361,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
             </div>
           </div>
 
-          <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+          <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '12px', border: '1px solid var(--border)', minWidth: 0 }}>
             <h2 style={{ fontSize: '16px', margin: 0, marginBottom: '16px', color: 'var(--accent)' }}>Recent Releases (Done)</h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {doneProjects.slice(0, 5).map(p => (
@@ -365,13 +369,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
                   key={p.id}
                   className="dashboard-project-item"
                   onClick={() => onProjectClick(p)}
-                  style={{ background: 'rgba(255,255,255,0.05)', padding: '12px', borderRadius: '8px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                  style={{ background: 'var(--overlay-1)', padding: '12px', borderRadius: '8px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}
                 >
-                  <div>
-                    <div className={privacyMode || dbData.projects[p.id]?.hidden ? 'privacy-blur' : ''} style={{ fontWeight: 500 }}>{p.name}</div>
-                    <div className={privacyMode || dbData.projects[p.id]?.hidden ? 'privacy-blur' : ''} style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.topFolder}</div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className={privacyMode || dbData.projects[p.id]?.hidden ? 'privacy-blur' : ''} style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
+                    <div className={privacyMode || dbData.projects[p.id]?.hidden ? 'privacy-blur' : ''} style={{ fontSize: '12px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.topFolder}</div>
                   </div>
-                  <div style={{ fontSize: '12px', color: 'var(--accent)' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--accent)', whiteSpace: 'nowrap' }}>
                     {p.bpm ? `${p.bpm} BPM` : 'Done'}
                   </div>
                 </div>

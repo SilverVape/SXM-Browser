@@ -3,6 +3,7 @@ import { Input } from '@/components/ui/input';
 import { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Edit3, Save, FileText, Folder } from 'lucide-react';
 
 function NotesWindow() {
@@ -154,15 +155,27 @@ function NotesWindow() {
                   </div>
                 </div>
                 
-                <Button 
-                  className={`button ${isEditing ? 'primary' : ''}`} 
+                <Button
+                  className={`button ${isEditing ? 'primary' : ''}`}
                   onClick={() => {
                     if (isEditing) saveNotes(noteContent);
                     setIsEditing(!isEditing);
                   }}
                   style={{ padding: '4px 12px', fontSize: '12px' }}
                 >
-                  {isEditing ? <><Save size={14} /> Save</> : <><Edit3 size={14} /> Edit</>}
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <motion.span
+                      key={isEditing ? 'save' : 'edit'}
+                      initial={{ scale: 0.25, opacity: 0, filter: 'blur(4px)' }}
+                      animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
+                      exit={{ scale: 0.25, opacity: 0, filter: 'blur(4px)' }}
+                      transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
+                      style={{ display: 'inline-flex', alignItems: 'center' }}
+                    >
+                      {isEditing ? <Save size={14} /> : <Edit3 size={14} />}
+                    </motion.span>
+                  </AnimatePresence>
+                  {isEditing ? 'Save' : 'Edit'}
                 </Button>
               </div>
               

@@ -230,6 +230,12 @@
   --glass-border: #1a1a1a;
   --surface: #e5e4df;
   --surface-hover: #d5d4cf;
+  --border: #1a1a1a;
+  --border-color: #1a1a1a;
+  --overlay-1: rgba(0, 0, 0, 0.05);
+  --overlay-2: rgba(0, 0, 0, 0.12);
+  --img-outline: oklch(0 0 0 / 0.1);
+  --primary-foreground: #000000;
   --font-heading: 'Space Mono', 'Fira Code', monospace;
   --font-body: 'Space Mono', 'Fira Code', monospace;
 }
