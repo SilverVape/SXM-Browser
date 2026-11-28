@@ -8,6 +8,34 @@
   --app-bg-blend: normal;
 }
 
+/* 0. Cyanic Ocean / Web Inspiration */
+.theme-cyanic, .theme-inspiration {
+  --bg-color: #040910;
+  --panel-bg: rgba(6, 17, 28, 0.72);
+  --panel-border: rgba(56, 175, 230, 0.14);
+  --text-main: #f0f7fd;
+  --text-muted: #7ca8c4;
+  --accent: #38bdf8;
+  --accent-glow: rgba(56, 189, 248, 0.38);
+  --health-green: #2dd4bf;
+  --health-yellow: #facc15;
+  --health-orange: #fb923c;
+  --health-red: #f87171;
+  --glass-bg: rgba(5, 14, 24, 0.82);
+  --glass-border: rgba(56, 175, 230, 0.18);
+  --surface: rgba(10, 26, 42, 0.7);
+  --surface-hover: rgba(18, 44, 70, 0.85);
+  --border: rgba(56, 175, 230, 0.14);
+  --border-color: rgba(56, 175, 230, 0.14);
+  --app-bg-image: 
+    radial-gradient(ellipse 95% 75% at 50% -10%, rgba(20, 85, 120, 0.48) 0%, transparent 68%),
+    radial-gradient(ellipse 75% 55% at 90% 70%, rgba(35, 125, 175, 0.38) 0%, transparent 60%),
+    radial-gradient(ellipse 70% 50% at 10% 80%, rgba(16, 68, 100, 0.42) 0%, transparent 60%),
+    radial-gradient(circle at 50% 50%, rgba(8, 32, 50, 0.35) 0%, transparent 75%),
+    linear-gradient(180deg, #03080e 0%, #061320 50%, #03080e 100%);
+  --app-bg-blend: normal;
+}
+
 /* 1. Slate (Default) */
 .theme-slate {
   --bg-color: #0f172a; /* Slate 900 */
@@ -184,4 +212,24 @@
   --glass-border: rgba(202, 211, 245, 0.1);
   --surface: rgba(54, 58, 79, 0.9);
   --surface-hover: rgba(73, 77, 100, 0.9);
+}
+
+/* 11. Teenage Engineering Inspired */
+.theme-te {
+  --bg-color: #e5e4df; /* Industrial light grey/beige */
+  --panel-bg: #f2f2ef;
+  --panel-border: #1a1a1a;
+  --text-main: #1a1a1a;
+  --text-muted: #666666;
+  --accent: #ff3300; /* Neon Orange */
+  --accent-glow: transparent;
+  --health-green: #00e800;
+  --health-yellow: #ffcc00;
+  --health-red: #ff3300;
+  --glass-bg: #f2f2ef;
+  --glass-border: #1a1a1a;
+  --surface: #e5e4df;
+  --surface-hover: #d5d4cf;
+  --font-heading: 'Space Mono', 'Fira Code', monospace;
+  --font-body: 'Space Mono', 'Fira Code', monospace;
 }

@@ -66,7 +66,7 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
       // Group files by base name
       const getBaseName = (filename) => {
         let name = filename.replace(/\.(als|flp)$/i, '');
-        name = name.replace(/#([a-zA-Z0-9_-]+)|\[([a-zA-Z0-9_-]+)\]/g, ''); // strip tags
+        name = name.replace(/#([a-zA-Z0-9_-]+)|\[([a-zA-Z0-9_-]+)\]/g, '').trim(); // strip tags and trim before suffix match
         name = name.replace(/([_\-\s]+(?:v\d+|\d+(?:_\d+)*|final|copy.*|recovered.*))$/i, '');
         return name.trim().replace(/[,\-\s]+$/, '');
       };
@@ -78,7 +78,13 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
         groupedProjects[base].push(pFile);
       }
 
-      for (const [baseName, groupFiles] of Object.entries(groupedProjects)) {
+      const groupEntries = Object.entries(groupedProjects);
+      const normalizeForMatch = (str) =>
+        str.toLowerCase().replace(/\.(als|flp|wav|mp3|flac)$/i, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+      const folderAudioFiles = await findAudioFiles(dir, 0, groupEntries.length === 1 ? 2 : 0);
+
+      for (const [baseName, groupFiles] of groupEntries) {
         // Sort newest first
         groupFiles.sort((a, b) => b.modified - a.modified);
         const pFile = groupFiles[0];
@@ -98,30 +104,48 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
         };
         
         parseTags(path.basename(dir)); // Inherit tags from folder
-        parseTags(rawName);
+        for (const gf of groupFiles) {
+          parseTags(gf.name);
+        }
 
         const name = baseName || rawName.replace(/\.(als|flp)$/i, '');
         const type = pFile.name.toLowerCase().endsWith('.als') ? 'ableton' : 'fl-studio';
         
         let bpm = null;
-        if (type === 'ableton') {
-          if (bpmCache[projectId] && bpmCache[projectId].mtime === pFile.modified && bpmCache[projectId].bpm) {
-            bpm = bpmCache[projectId].bpm;
-          }
-        } else if (type === 'fl-studio') {
-          if (bpmCache[projectId] && bpmCache[projectId].mtime === pFile.modified && bpmCache[projectId].bpm) {
-            bpm = bpmCache[projectId].bpm;
-          }
+        let plugins = [];
+        if (bpmCache[projectId] && bpmCache[projectId].mtime === pFile.modified) {
+          if (bpmCache[projectId].bpm) bpm = bpmCache[projectId].bpm;
+          if (Array.isArray(bpmCache[projectId].plugins)) plugins = bpmCache[projectId].plugins;
         }
         
-        // Look for audio files (.wav, .mp3, .flac) up to 2 levels deep
-        // We do not await analyzeAudioFile here anymore to prevent blocking.
-        const wavFiles = await findAudioFiles(dir);
-
         // Sub-directory for .sxm isolation if there are multiple distinct projects in this folder
-        const isSingleProject = mainProjectFiles.length === 1;
+        const isSingleProject = groupEntries.length === 1;
         const fileBase = path.basename(pFile.name, path.extname(pFile.name));
-        const kshmrBasePath = isSingleProject ? path.join(dir, '.sxm') : path.join(dir, '.sxm', fileBase);
+        const isolatedSxmPath = path.join(dir, '.sxm', fileBase);
+        const kshmrBasePath = (!isSingleProject && fs.existsSync(isolatedSxmPath)) ? isolatedSxmPath : path.join(dir, '.sxm');
+
+        // For dedicated project folders, all audio in the folder belongs to this project.
+        // For shared folders with multiple projects (e.g. Root Projects), only attach audio matching this project's name.
+        let wavFiles = folderAudioFiles;
+        let scopedProjectFiles = projectFiles;
+        if (!isSingleProject) {
+          const normProj = normalizeForMatch(name);
+          const projTokens = normProj.split(' ').filter(t => t.length >= 3);
+          wavFiles = folderAudioFiles.filter(af => {
+            const normAudio = normalizeForMatch(af.name);
+            if (!normProj || !normAudio) return false;
+            if (normAudio.includes(normProj) || normProj.includes(normAudio)) return true;
+            if (projTokens.length > 0) {
+              const matches = projTokens.filter(t => normAudio.includes(t));
+              return matches.length >= Math.min(2, projTokens.length);
+            }
+            return false;
+          });
+          scopedProjectFiles = projectFiles.filter(pf =>
+            groupFiles.some(gf => gf.path === pf.path) ||
+            (pf.path.includes(path.sep + 'Backup' + path.sep) && normalizeForMatch(pf.name).includes(normProj))
+          );
+        }
 
         // Look for moodboard images
         let moodboardImages = [];
@@ -162,6 +186,8 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
         // Audio analysis cache
         let detectedKey = null;
         let detectedEnergy = null;
+        let detectedLufs = null;
+        let detectedPeakDb = null;
 
         const audioCachePath = path.join(kshmrBasePath, 'audioCache.json');
         if (fs.existsSync(audioCachePath) && wavFiles.length > 0) {
@@ -171,6 +197,8 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
             if (cacheData.mtime === topWav.created && cacheData.wavPath === topWav.path) {
               detectedKey = cacheData.result.key;
               detectedEnergy = cacheData.result.energy;
+              detectedLufs = cacheData.result.lufs ?? null;
+              detectedPeakDb = cacheData.result.peak_db ?? null;
             }
           } catch(e) {}
         }
@@ -185,13 +213,16 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
           backupCount: backupCount,
           tags: Array.from(tags),
           bpm: bpm,
-          projectFiles: projectFiles, // Pass all project files for reference/backups
+          plugins: plugins,
+          projectFiles: scopedProjectFiles, // Pass only this project's files & backups
           wavFiles: wavFiles,
           moodboardImages: moodboardImages,
           milestones: milestones,
           topFolder: topFolder,
           detectedKey,
           detectedEnergy,
+          detectedLufs,
+          detectedPeakDb,
           versions: versions
         });
       }
@@ -202,43 +233,122 @@ async function findProjects(dir, rootDir = dir, projects = [], bpmCache = {}) {
   return projects;
 }
 
-async function extractBPM(alsPath) {
+function collectAbletonPlugins(node, pluginsSet) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectAbletonPlugins(item, pluginsSet);
+    return;
+  }
+  if (node.PluginDesc) {
+    const desc = node.PluginDesc;
+    const vstName = desc?.VstPluginInfo?.PlugName?.['@_Value'];
+    const vst3Name = desc?.Vst3PluginInfo?.Name?.['@_Value'];
+    const auName = desc?.AuPluginInfo?.Name?.['@_Value'];
+    for (const n of [vstName, vst3Name, auName]) {
+      if (n && typeof n === 'string' && n.trim()) pluginsSet.add(n.trim());
+    }
+  }
+  for (const key of Object.keys(node)) {
+    if (key.startsWith('@_')) continue;
+    collectAbletonPlugins(node[key], pluginsSet);
+  }
+}
+
+async function extractAbletonMeta(alsPath) {
   try {
     const buffer = await fsPromises.readFile(alsPath);
     // Ableton files are gzipped XML
     const unzipped = await gunzip(buffer);
     const xmlData = unzipped.toString('utf8');
     const result = parser.parse(xmlData);
-    
-    // Try to find tempo
-    // Structure typically: Ableton -> LiveSet -> MasterTrack -> DeviceChain -> Mixer -> Tempo -> Manual -> Value
+
     const liveSet = result?.Ableton?.LiveSet;
     const tempoValue = liveSet?.MasterTrack?.DeviceChain?.Mixer?.Tempo?.Manual?.['@_Value'];
-    
-    if (tempoValue) {
-      return parseFloat(tempoValue);
-    }
+    const bpm = tempoValue ? parseFloat(tempoValue) : null;
+
+    const pluginsSet = new Set();
+    if (liveSet) collectAbletonPlugins(liveSet, pluginsSet);
+
+    return { bpm, plugins: Array.from(pluginsSet).sort() };
   } catch (e) {
-    console.error('Error parsing ALS for BPM', e);
+    console.error('Error parsing ALS metadata', e);
   }
-  return null;
+  return { bpm: null, plugins: [] };
 }
 
-async function extractFLPBPM(flpPath) {
+async function extractBPM(alsPath) {
+  const { bpm } = await extractAbletonMeta(alsPath);
+  return bpm;
+}
+
+// Pure-JS portable FLP binary tempo parser (works without Python/pyflp)
+async function extractFLPBPMNative(flpPath) {
+  try {
+    const buf = await fsPromises.readFile(flpPath);
+    if (buf.length < 22 || buf.toString('ascii', 0, 4) !== 'FLhd') return null;
+    const headerLen = buf.readUInt32LE(4);
+    let offset = 8 + headerLen;
+    if (offset + 8 > buf.length || buf.toString('ascii', offset, offset + 4) !== 'FLdt') return null;
+    const dataLen = buf.readUInt32LE(offset + 4);
+    offset += 8;
+    const end = Math.min(buf.length, offset + dataLen);
+
+    let bpm = null;
+    while (offset < end) {
+      const eventId = buf[offset++];
+      if (eventId < 64) {
+        offset += 1;
+      } else if (eventId < 128) {
+        if (offset + 2 > end) break;
+        const val = buf.readUInt16LE(offset);
+        offset += 2;
+        if (eventId === 66 && val > 0) bpm = val; // Legacy word tempo
+      } else if (eventId < 192) {
+        if (offset + 4 > end) break;
+        const val = buf.readUInt32LE(offset);
+        offset += 4;
+        if (eventId === 156 && val > 0) bpm = Math.round((val / 1000) * 100) / 100; // FL 11+ fine tempo (BPM * 1000)
+      } else {
+        // Variable-length event
+        let len = 0;
+        let shift = 0;
+        while (offset < end) {
+          const byte = buf[offset++];
+          len |= (byte & 0x7f) << shift;
+          if ((byte & 0x80) === 0) break;
+          shift += 7;
+        }
+        offset += len;
+      }
+    }
+    return bpm;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function extractFLPMeta(flpPath) {
+  let bpm = null;
+  let plugins = [];
   try {
     const pythonPath = process.platform === 'win32' ? 'python' : 'python3';
-    // If the app is packaged, __dirname might point inside app.asar. We may need to ensure flp_parser.py is accessible.
-    // However, during dev this works fine.
     const scriptPath = path.join(__dirname, 'flp_parser.py');
     const { stdout } = await execFileAsync(pythonPath, [scriptPath, flpPath]);
     const result = JSON.parse(stdout.trim());
-    if (result.bpm) {
-      return parseFloat(result.bpm);
-    }
+    if (result.bpm) bpm = parseFloat(result.bpm);
+    if (Array.isArray(result.plugins)) plugins = result.plugins;
   } catch (e) {
-    console.error('Error parsing FLP for BPM', e);
+    // Fallback to pure-JS binary parser below
   }
-  return null;
+  if (!bpm) {
+    bpm = await extractFLPBPMNative(flpPath);
+  }
+  return { bpm, plugins };
+}
+
+async function extractFLPBPM(flpPath) {
+  const { bpm } = await extractFLPMeta(flpPath);
+  return bpm;
 }
 
 async function analyzeAudioFile(projectDir, wavPath, lastModified) {
@@ -282,7 +392,7 @@ async function findAudioFiles(dir, depth = 0, maxDepth = 2) {
       if (file === 'node_modules' || file === '.git' || file === 'Backup') continue;
       
       const lowerFile = file.toLowerCase();
-      if (lowerFile === 'audio' || lowerFile === 'recorded' || lowerFile === 'sliced audio' || lowerFile === 'rendered' || lowerFile === 'stems' || lowerFile === 'samples') continue;
+      if (lowerFile === 'sliced audio' || lowerFile === 'stems' || lowerFile === 'samples') continue;
 
       const fullPath = path.join(dir, file);
       const stat = await fsPromises.stat(fullPath);
@@ -296,9 +406,14 @@ async function findAudioFiles(dir, depth = 0, maxDepth = 2) {
             created: stat.mtimeMs // Use mtime as it's more reliable than birthtime on some OS
           });
         }
-      } else {
-        const subAudio = await findAudioFiles(fullPath, depth + 1, maxDepth);
-        audio = audio.concat(subAudio);
+      } else if (depth < maxDepth) {
+        // Do not descend into subdirectories that contain their own DAW project files
+        const subEntries = await fsPromises.readdir(fullPath).catch(() => []);
+        const isChildProjectDir = subEntries.some(f => f.toLowerCase().endsWith('.als') || f.toLowerCase().endsWith('.flp'));
+        if (!isChildProjectDir) {
+          const subAudio = await findAudioFiles(fullPath, depth + 1, maxDepth);
+          audio = audio.concat(subAudio);
+        }
       }
     }
   } catch(e) {}
@@ -310,4 +425,4 @@ async function findAudioFiles(dir, depth = 0, maxDepth = 2) {
   return audio;
 }
 
-module.exports = { findProjects, analyzeAudioFile, extractBPM, extractFLPBPM };
+module.exports = { findProjects, analyzeAudioFile, extractBPM, extractFLPBPM, extractAbletonMeta, extractFLPMeta, extractFLPBPMNative };

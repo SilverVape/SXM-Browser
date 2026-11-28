@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, FolderOpen, Palette, Trash2, Database, Shield } from 'lucide-react';
@@ -19,12 +21,14 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
   const scanPaths = dbData.scanPaths || (dbData.projectsDir ? [dbData.projectsDir] : []);
 
   const addPath = async () => {
+    if (!api) return;
     const dir = await api.selectDirectory();
     if (dir && !scanPaths.includes(dir)) {
       const newPaths = [...scanPaths, dir];
       const updatedDb = { ...dbData, scanPaths: newPaths };
       setDbData(updatedDb);
       api.saveDbData(updatedDb);
+      if (api.updateWatcher) api.updateWatcher(newPaths);
     }
   };
 
@@ -32,10 +36,14 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
     const newPaths = scanPaths.filter(p => p !== pathToRemove);
     const updatedDb = { ...dbData, scanPaths: newPaths };
     setDbData(updatedDb);
-    api.saveDbData(updatedDb);
+    if (api) {
+      api.saveDbData(updatedDb);
+      if (api.updateWatcher) api.updateWatcher(newPaths);
+    }
   };
 
   const setVaultPath = async () => {
+    if (!api) return;
     const dir = await api.selectDirectory();
     if (dir) {
       const updatedDb = { ...dbData, sampleVaultPath: dir };
@@ -48,7 +56,7 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
     if (confirm('Are you sure you want to clear your local cache? This will not delete your projects, but will clear plays and hearts.')) {
       const resetDb = { scanPaths: dbData.scanPaths, theme: dbData.theme, projects: {} };
       setDbData(resetDb as any);
-      api.saveDbData(resetDb);
+      if (api) api.saveDbData(resetDb);
     }
   };
 
@@ -65,10 +73,10 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
         transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
         style={{
           width: '700px', height: '500px',
-          backgroundColor: 'rgba(30, 41, 59, 0.65)',
+          backgroundColor: 'var(--glass-bg)',
           backdropFilter: 'blur(32px) saturate(180%)',
           WebkitBackdropFilter: 'blur(32px) saturate(180%)',
-          borderRadius: '16px', border: '1px solid rgba(255,255,255,0.2)',
+          borderRadius: '16px', border: '1px solid var(--glass-border)',
           display: 'flex', overflow: 'hidden',
           boxShadow: '0 24px 48px rgba(0,0,0,0.5)'
         }}
@@ -78,23 +86,23 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
           <h2 style={{ fontSize: '18px', marginBottom: '24px', paddingLeft: '8px', color: 'var(--text-main)' }}>Settings</h2>
           
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <button className={`button ${activeTab === 'appearance' ? 'primary' : ''}`} style={{ justifyContent: 'flex-start' }} onClick={() => setActiveTab('appearance')}>
+            <Button className={`button ${activeTab === 'appearance' ? 'primary' : ''}`} style={{ justifyContent: 'flex-start' }} onClick={() => setActiveTab('appearance')}>
               <Palette size={16} /> Appearance
-            </button>
-            <button className={`button ${activeTab === 'storage' ? 'primary' : ''}`} style={{ justifyContent: 'flex-start' }} onClick={() => setActiveTab('storage')}>
+            </Button>
+            <Button className={`button ${activeTab === 'storage' ? 'primary' : ''}`} style={{ justifyContent: 'flex-start' }} onClick={() => setActiveTab('storage')}>
               <FolderOpen size={16} /> Storage & Paths
-            </button>
-            <button className={`button ${activeTab === 'preferences' ? 'primary' : ''}`} style={{ justifyContent: 'flex-start' }} onClick={() => setActiveTab('preferences')}>
+            </Button>
+            <Button className={`button ${activeTab === 'preferences' ? 'primary' : ''}`} style={{ justifyContent: 'flex-start' }} onClick={() => setActiveTab('preferences')}>
               <Database size={16} /> Preferences
-            </button>
+            </Button>
           </div>
         </div>
 
         {/* Content */}
         <div style={{ flex: 1, padding: '32px', position: 'relative', overflowY: 'auto' }}>
-          <button className="action-btn" style={{ position: 'absolute', top: '24px', right: '24px' }} onClick={onClose}>
+          <Button variant="ghost" size="icon" style={{ position: 'absolute', top: '24px', right: '24px' }} onClick={onClose}>
             <X size={20} />
-          </button>
+          </Button>
 
           {activeTab === 'appearance' && (
             <div>
@@ -106,10 +114,12 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
                   <select 
                     className="input" 
                     style={{ appearance: 'none', paddingRight: '32px', cursor: 'pointer', background: 'rgba(0,0,0,0.3)', width: '100%', color: 'var(--text-main)' }}
-                    value={dbData.theme || 'slate'}
+                    value={dbData.theme || 'cyanic'}
                     onChange={(e) => handleSelectTheme(e.target.value)}
                   >
+                    <option value="cyanic">Cyanic Ocean (Web Inspiration)</option>
                     <option value="slate">Slate (Default)</option>
+                    <option value="te">Teenage Engineering</option>
                     <option value="monokai">Monokai Pro</option>
                     <option value="solarized">Solarized Dark</option>
                     <option value="amoled">AMOLED Pitch</option>
@@ -127,9 +137,9 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
               <div style={{ marginBottom: '24px' }}>
                 <label style={{ display: 'block', marginBottom: '8px', color: 'var(--text-muted)' }}>Privacy Mode</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <button aria-label="Toggle Privacy Mode" className={`button ${privacyMode ? 'primary' : ''}`} onClick={() => setPrivacyMode(!privacyMode)}>
+                  <Button aria-label="Toggle Privacy Mode" className={`button ${privacyMode ? 'primary' : ''}`} onClick={() => setPrivacyMode(!privacyMode)}>
                     <Shield size={16} /> {privacyMode ? 'Privacy On' : 'Privacy Off'}
-                  </button>
+                  </Button>
                   <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Blurs project names and paths in the UI.</span>
                 </div>
               </div>
@@ -143,9 +153,9 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
               <div style={{ marginBottom: '24px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                   <label style={{ color: 'var(--text-muted)' }}>Project Scan Paths</label>
-                  <button className="button primary" onClick={addPath}>
+                  <Button onClick={addPath}>
                     <FolderOpen size={16} /> Add Path
-                  </button>
+                  </Button>
                 </div>
                 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -157,9 +167,9 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
                   {scanPaths.map((p, idx) => (
                     <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px', background: 'rgba(255,255,255,0.05)', borderRadius: '8px' }}>
                       <div style={{ flex: 1, fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p}</div>
-                      <button aria-label={`Remove path ${p}`} className="action-btn" onClick={() => removePath(p)}>
+                      <Button aria-label={`Remove path ${p}`} className="action-btn" onClick={() => removePath(p)}>
                         <Trash2 size={16} color="var(--health-red)" />
-                      </button>
+                      </Button>
                     </div>
                   ))}
                 </div>
@@ -168,9 +178,9 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
               <div style={{ marginBottom: '24px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                   <label style={{ color: 'var(--text-muted)' }}>Sample Vault Location</label>
-                  <button className="button primary" onClick={setVaultPath}>
+                  <Button onClick={setVaultPath}>
                     <FolderOpen size={16} /> {dbData.sampleVaultPath ? 'Change Path' : 'Select Path'}
-                  </button>
+                  </Button>
                 </div>
                 {dbData.sampleVaultPath ? (
                   <div style={{ padding: '12px', background: 'rgba(255,255,255,0.05)', borderRadius: '8px', fontSize: '13px' }}>
@@ -192,14 +202,14 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
               <div style={{ marginBottom: '24px' }}>
                 <label style={{ display: 'block', marginBottom: '8px', color: 'var(--text-muted)' }}>Audio Player</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <input 
+                  <Input 
                     type="checkbox" 
                     id="autoplay"
                     checked={dbData.autoPlayAudio !== false}
                     onChange={(e) => {
                       const updatedDb = { ...dbData, autoPlayAudio: e.target.checked };
                       setDbData(updatedDb);
-                      api.saveDbData(updatedDb);
+                      if (api) api.saveDbData(updatedDb);
                     }}
                   />
                   <label htmlFor="autoplay" style={{ fontSize: '14px', color: 'var(--text-main)' }}>Autoplay audio when selecting a file</label>
@@ -208,9 +218,9 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
 
               <div style={{ marginTop: '48px', paddingTop: '24px', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
                 <h4 style={{ color: 'var(--health-red)', marginBottom: '16px' }}>Danger Zone</h4>
-                <button className="button" style={{ border: '1px solid var(--health-red)', color: 'var(--health-red)' }} onClick={clearCache}>
+                <Button variant="secondary" style={{ border: '1px solid var(--health-red)', color: 'var(--health-red)' }} onClick={clearCache}>
                   <Trash2 size={16} /> Reset App Cache
-                </button>
+                </Button>
                 <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px' }}>
                   This will clear all saved plays, notes, hearts, and collections. It will NOT delete any actual project files on your hard drive.
                 </p>
