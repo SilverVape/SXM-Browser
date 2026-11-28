@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
-import { Search, FolderOpen, Folder, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network, Loader2, ArrowUpDown, GripVertical } from 'lucide-react';
+import { Search, FolderOpen, Folder, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network, Loader2, ArrowUpDown, GripVertical, X, HardDrive } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import WaveSurfer from 'wavesurfer.js';
@@ -245,12 +245,15 @@ function App() {
     if (waveformRef.current && !wavesurfer.current) {
       const audio = new Audio();
       audioElementRef.current = audio;
+      const bodyStyle = getComputedStyle(document.body);
+      const accentColor = bodyStyle.getPropertyValue('--accent').trim() || '#38bdf8';
+      const isLightTheme = document.body.classList.contains('theme-te');
 
       wavesurfer.current = WaveSurfer.create({
         container: waveformRef.current,
-        waveColor: 'rgba(255,255,255,0.2)',
-        progressColor: 'rgba(56, 189, 248, 0.85)',
-        cursorColor: 'rgba(56, 189, 248, 1)',
+        waveColor: isLightTheme ? 'rgba(0, 0, 0, 0.22)' : 'rgba(255, 255, 255, 0.22)',
+        progressColor: accentColor,
+        cursorColor: accentColor,
         barWidth: 2,
         barGap: 2,
         barRadius: 2,
@@ -347,10 +350,35 @@ function App() {
 
 
 
+  const syncWaveSurferTheme = () => {
+    if (!wavesurfer.current) return;
+    const bodyStyle = getComputedStyle(document.body);
+    const accentColor = bodyStyle.getPropertyValue('--accent').trim() || '#38bdf8';
+    const isLightTheme = document.body.classList.contains('theme-te');
+    wavesurfer.current.setOptions({
+      waveColor: isLightTheme ? 'rgba(0, 0, 0, 0.22)' : 'rgba(255, 255, 255, 0.22)',
+      progressColor: accentColor,
+      cursorColor: accentColor,
+    });
+  };
+
+  useEffect(() => {
+    syncWaveSurferTheme();
+  }, [dbData.theme]);
+
   const handleSelectTheme = (themeName: string) => {
     const updatedDb = { ...dbData, theme: themeName };
     setDbData(updatedDb);
+    // Suppress all transitions during theme switch so colors snap instead of smearing
+    const suppressStyle = document.createElement('style');
+    suppressStyle.textContent = '*,*::before,*::after{transition:none !important}';
+    document.head.appendChild(suppressStyle);
     document.body.className = `theme-${themeName}`;
+    void document.body.offsetHeight;
+    syncWaveSurferTheme();
+    requestAnimationFrame(() => {
+      suppressStyle.remove();
+    });
     if (api) api.saveDbData(updatedDb);
   };
 
@@ -742,6 +770,13 @@ function App() {
   };
 
 
+  const handleKeyActivate = (action: () => void) => (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      action();
+    }
+  };
+
   return (
     <div className="app-container">
       <div className="titlebar">
@@ -749,7 +784,7 @@ function App() {
       </div>
 
       <div className="content-area">
-        <div className="topbar glass-panel" style={{ margin: '0 24px 12px 24px', borderRadius: '12px' }}>
+        <div className="topbar">
           <div className="search-bar">
             <Search size={18} />
             <Input
@@ -797,7 +832,6 @@ function App() {
 
             <Button
               className={`button ${hideDone ? 'primary' : ''}`}
-              style={{ padding: '6px 12px' }}
               onClick={() => setHideDone(!hideDone)}
             >
               Hide Done
@@ -812,7 +846,18 @@ function App() {
             </Button>
             <div style={{ width: '1px', height: '24px', background: 'var(--border-color)' }}></div>
             <Button variant="ghost" size="icon" aria-label="Toggle Sidebar" onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)} title="Toggle Right Sidebar">
-              {isRightSidebarOpen ? <PanelRightClose size={18} color="var(--accent)" /> : <PanelRightOpen size={18} />}
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span
+                  key={isRightSidebarOpen ? 'close' : 'open'}
+                  initial={{ scale: 0.25, opacity: 0, filter: 'blur(4px)' }}
+                  animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
+                  exit={{ scale: 0.25, opacity: 0, filter: 'blur(4px)' }}
+                  transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
+                  style={{ display: 'inline-flex', alignItems: 'center' }}
+                >
+                  {isRightSidebarOpen ? <PanelRightClose size={18} color="var(--accent)" /> : <PanelRightOpen size={18} />}
+                </motion.span>
+              </AnimatePresence>
             </Button>
           </div>
         </div>
@@ -821,16 +866,22 @@ function App() {
           {/* Left Navigation Sidebar */}
           <div className="left-sidebar">
             <div
+              role="button"
+              tabIndex={0}
               className={`collection-item ${selectedCollectionId === 'dashboard' ? 'active' : ''}`}
               onClick={() => setSelectedCollectionId('dashboard')}
+              onKeyDown={handleKeyActivate(() => setSelectedCollectionId('dashboard'))}
             >
               <LayoutDashboard size={18} />
               <span>Dashboard</span>
             </div>
 
             <div
+              role="button"
+              tabIndex={0}
               className={`collection-item ${selectedCollectionId === 'all' ? 'active' : ''}`}
               onClick={() => setSelectedCollectionId('all')}
+              onKeyDown={handleKeyActivate(() => setSelectedCollectionId('all'))}
               style={{ marginTop: '8px' }}
             >
               <Library size={18} />
@@ -838,8 +889,11 @@ function App() {
             </div>
 
             <div
+              role="button"
+              tabIndex={0}
               className={`collection-item ${selectedCollectionId === 'mindmap' ? 'active' : ''}`}
               onClick={() => setSelectedCollectionId('mindmap')}
+              onKeyDown={handleKeyActivate(() => setSelectedCollectionId('mindmap'))}
               style={{ marginTop: '8px' }}
             >
               <Network size={18} />
@@ -849,16 +903,16 @@ function App() {
             <div style={{ marginTop: '16px' }}>
               <div className="collection-header">
                 <span>Collections</span>
-                <Button variant="ghost" size="icon" aria-label="New Collection" onClick={() => setShowNewCollection(!showNewCollection)}>
+                <Button variant="ghost" size="icon" style={{ width: 24, height: 24 }} aria-label="New Collection" onClick={() => setShowNewCollection(!showNewCollection)}>
                   <Plus size={14} />
                 </Button>
               </div>
 
               {showNewCollection && (
-                <div style={{ background: 'rgba(0,0,0,0.2)', padding: '12px', borderRadius: '8px', marginBottom: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ background: 'var(--overlay-1)', padding: '12px', borderRadius: '10px', border: '1px solid var(--glass-border)', marginBottom: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <Input
                     className="input"
-                    style={{ padding: '6px', fontSize: '12px' }}
+                    style={{ fontSize: '12px' }}
                     placeholder="Collection Name"
                     value={newCollectionName}
                     onChange={e => setNewCollectionName(e.target.value)}
@@ -875,7 +929,7 @@ function App() {
                       <option value="album">Album</option>
                       <option value="playlist">Playlist</option>
                     </select>
-                    <Button style={{ padding: '4px 8px', fontSize: '12px' }} onClick={createCollection}>Add</Button>
+                    <Button size="sm" onClick={createCollection}>Add</Button>
                   </div>
                 </div>
               )}
@@ -883,8 +937,11 @@ function App() {
               {(dbData.collections || []).map(col => (
                 <div
                   key={col.id}
+                  role="button"
+                  tabIndex={0}
                   className={`collection-item ${selectedCollectionId === col.id ? 'active' : ''}`}
                   onClick={() => setSelectedCollectionId(col.id)}
+                  onKeyDown={handleKeyActivate(() => setSelectedCollectionId(col.id))}
                 >
                   {col.type === 'ep' ? <Disc size={16} /> : col.type === 'album' ? <Library size={16} /> : <ListMusic size={16} />}
                   <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{col.name}</span>
@@ -908,8 +965,11 @@ function App() {
                 return Object.keys(folders).sort().map(folder => (
                   <div
                     key={folder}
+                    role="button"
+                    tabIndex={0}
                     className={`collection-item ${selectedCollectionId === 'folder:' + folder ? 'active' : ''}`}
                     onClick={() => setSelectedCollectionId('folder:' + folder)}
+                    onKeyDown={handleKeyActivate(() => setSelectedCollectionId('folder:' + folder))}
                   >
                     <FolderOpen size={16} />
                     <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{folder}</span>
@@ -938,8 +998,11 @@ function App() {
                 return Object.keys(tagCounts).sort().map(tag => (
                   <div
                     key={tag}
+                    role="button"
+                    tabIndex={0}
                     className={`collection-item ${selectedCollectionId === 'tag:' + tag ? 'active' : ''}`}
                     onClick={() => setSelectedCollectionId('tag:' + tag)}
+                    onKeyDown={handleKeyActivate(() => setSelectedCollectionId('tag:' + tag))}
                   >
                     <span style={{ color: 'var(--accent)', fontWeight: 'bold' }}>#</span>
                     <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tag}</span>
@@ -996,7 +1059,7 @@ function App() {
 
                 {projects.length === 0 && !loading ? (
                   <div className="empty-state">
-                    <FolderOpen className="empty-icon" />
+                    <FolderOpen size={48} className="empty-icon" />
                     <h3>{(dbData.scanPaths?.length || dbData.projectsDir) ? 'No Projects Found' : 'No Folder Selected'}</h3>
                     <p>
                       {(dbData.scanPaths?.length || dbData.projectsDir)
@@ -1020,24 +1083,25 @@ function App() {
                     />
                   </Suspense>
                 ) : (
-                  <div className="project-list" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                  <div className="project-list" style={{ overflowX: 'auto' }}>
+                    <div style={{ minWidth: 798, display: 'flex', flexDirection: 'column', height: '100%' }}>
                     <div className="table-header">
                       <div></div> {/* Color */}
-                      <div style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }} onClick={() => handleSort('name')} title="Sort by Name">
+                      <div role="button" tabIndex={0} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }} onClick={() => handleSort('name')} onKeyDown={handleKeyActivate(() => handleSort('name'))} title="Sort by Name">
                         Name {sortBy === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : <ArrowUpDown size={11} style={{ opacity: 0.4 }} />}
                       </div>
-                      <div style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('bpm')} title="Sort by BPM">
+                      <div role="button" tabIndex={0} style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('bpm')} onKeyDown={handleKeyActivate(() => handleSort('bpm'))} title="Sort by BPM">
                         BPM {sortBy === 'bpm' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                       </div>
-                      <div style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('key')} title="Sort by Camelot Key">
+                      <div role="button" tabIndex={0} style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('key')} onKeyDown={handleKeyActivate(() => handleSort('key'))} title="Sort by Camelot Key">
                         Audio {sortBy === 'key' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                       </div>
                       <div style={{ textAlign: 'center' }}>Project</div>
                       <div style={{ textAlign: 'center' }}>Folder</div>
-                      <div style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('modified')} title="Sort by Last Modified">
+                      <div role="button" tabIndex={0} style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('modified')} onKeyDown={handleKeyActivate(() => handleSort('modified'))} title="Sort by Last Modified">
                         Modified {sortBy === 'modified' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                       </div>
-                      <div style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('status')} title="Sort by Status">
+                      <div role="button" tabIndex={0} style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('status')} onKeyDown={handleKeyActivate(() => handleSort('status'))} title="Sort by Status">
                         Status {sortBy === 'status' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                       </div>
                       <div></div> {/* Notes */}
@@ -1047,7 +1111,7 @@ function App() {
 
                     <div style={{ flex: 1, minHeight: 0 }}>
                       <Virtuoso
-                        style={{ height: '100%' }}
+                        style={{ height: '100%', overflowX: 'hidden', overflowY: 'scroll' }}
                         data={filteredProjects}
                         itemContent={(_, project) => {
                           const dbInfo = dbData.projects[project.id] || {};
@@ -1120,7 +1184,7 @@ function App() {
                                       onClick={(e) => { e.stopPropagation(); togglePlay(primary.path, primary.name, project.id); }}
                                     >
                                       {isThisProjectAudio && isAudioLoading ? (
-                                        <><Loader2 className="animate-spin" size={10} style={{ marginRight: '4px' }} /> Loading</>
+                                        <Loader2 className="animate-spin" size={12} />
                                       ) : isThisProjectAudio && isPlaying ? (
                                         <><Pause size={10} fill="currentColor" /> Pause</>
                                       ) : (
@@ -1140,7 +1204,7 @@ function App() {
 
                               {/* Folder */}
                               <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                                <Button variant="ghost" size="icon" aria-label="Open in Finder" onClick={(e) => openInFinder(e, project.path)}>
+                                <Button variant="ghost" size="icon" style={{ width: 26, height: 26 }} aria-label="Open in Finder" onClick={(e) => openInFinder(e, project.path)}>
                                   <FolderOpen size={14} />
                                 </Button>
                               </div>
@@ -1162,6 +1226,7 @@ function App() {
                                 <Button
                                   aria-label="Notes"
                                   className="action-btn"
+                                  style={{ width: 26, height: 26 }}
                                   title={dbInfo.notes ? "Has Notes" : "No Notes"}
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -1179,14 +1244,24 @@ function App() {
 
                               {/* Heart */}
                               <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                                <Button variant="ghost" size="icon" aria-label="Toggle Favorite" onClick={(e) => toggleHeart(e, project.id)}>
-                                  <Heart size={14} fill={dbInfo.heart ? '#ff3366' : 'none'} color={dbInfo.heart ? '#ff3366' : 'var(--text-muted)'} />
+                                <Button variant="ghost" size="icon" style={{ width: 26, height: 26 }} aria-label="Toggle Favorite" onClick={(e) => toggleHeart(e, project.id)}>
+                                  <AnimatePresence mode="popLayout" initial={false}>
+                                    <motion.span
+                                      key={dbInfo.heart ? 'hearted' : 'unhearted'}
+                                      initial={{ scale: 0.5, opacity: 0.4 }}
+                                      animate={{ scale: 1, opacity: 1 }}
+                                      transition={{ type: 'spring', duration: 0.25, bounce: 0 }}
+                                      style={{ display: 'inline-flex', alignItems: 'center' }}
+                                    >
+                                      <Heart size={14} fill={dbInfo.heart ? '#ff3366' : 'none'} color={dbInfo.heart ? '#ff3366' : 'var(--text-muted)'} />
+                                    </motion.span>
+                                  </AnimatePresence>
                                 </Button>
                               </div>
 
                               {/* Hide */}
                               <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                                <Button variant="ghost" size="icon" aria-label="Toggle Visibility" onClick={(e) => { e.stopPropagation(); toggleHidden(project.id); }}>
+                                <Button variant="ghost" size="icon" style={{ width: 26, height: 26 }} aria-label="Toggle Visibility" onClick={(e) => { e.stopPropagation(); toggleHidden(project.id); }}>
                                   <EyeOff size={14} style={{ opacity: dbInfo.hidden ? 1 : 0.3 }} />
                                 </Button>
                               </div>
@@ -1195,6 +1270,7 @@ function App() {
                         }}
                       />
                     </div>
+                    </div>
                   </div>
                 )}
               </>
@@ -1202,24 +1278,24 @@ function App() {
           </div>
 
           {/* Sidebar */}
-          <AnimatePresence>
+          <AnimatePresence initial={false}>
             {selectedProjectId && selectedProject && isRightSidebarOpen && (
               <motion.div
-                initial={{ width: 0, opacity: 0 }}
-                animate={{ width: 320, opacity: 1 }}
-                exit={{ width: 0, opacity: 0 }}
-                transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
+                initial={{ opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 8 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
                 className="sidebar"
-                style={{ overflowX: 'hidden' }}
+                style={{ width: 320, flexShrink: 0, overflowX: 'hidden' }}
               >
-                <div style={{ width: 320, display: 'flex', flexDirection: 'column', height: '100%' }}>
-                  <div className="sidebar-header" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '24px 20px 16px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', marginBottom: '4px' }}>
+                <div style={{ width: '100%', display: 'flex', flexDirection: 'column', height: '100%' }}>
+                  <div className="sidebar-header" style={{ flexDirection: 'column', alignItems: 'flex-start', paddingBottom: '16px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', width: '100%', gap: '8px', marginBottom: '4px' }}>
                       {isRenaming ? (
                         <Input
                           autoFocus
                           className="input"
-                          style={{ fontSize: '18px', padding: '4px 8px', flex: 1, marginRight: '8px' }}
+                          style={{ fontSize: '18px', padding: '4px 8px', flex: 1, minWidth: 0 }}
                           value={renameValue}
                           onChange={(e) => setRenameValue(e.target.value)}
                           onKeyDown={async (e) => {
@@ -1274,52 +1350,57 @@ function App() {
                           onBlur={() => setIsRenaming(false)}
                         />
                       ) : (
-                        <div className={`sidebar-title ${selectedDbInfo?.hidden || privacyMode ? 'privacy-blur' : ''}`} style={{ fontSize: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          {selectedProject.name}
-                          <Button variant="ghost" size="icon" aria-label="Rename" onClick={() => { setRenameValue(selectedProject.name); setIsRenaming(true); }}>
+                        <div className="sidebar-title" style={{ fontSize: '20px', display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>
+                          <span
+                            className={selectedDbInfo?.hidden || privacyMode ? 'privacy-blur' : ''}
+                            style={{ minWidth: 0, overflowWrap: 'anywhere' }}
+                          >
+                            {selectedProject.name}
+                          </span>
+                          <Button variant="ghost" size="icon" style={{ width: 26, height: 26, flexShrink: 0 }} aria-label="Rename" onClick={() => { setRenameValue(selectedProject.name); setIsRenaming(true); }}>
                             <Edit3 size={14} />
                           </Button>
                         </div>
                       )}
-                      <Button variant="ghost" size="icon" aria-label="Open Notes Window" onClick={openNotesWindow} title="Pop out notes">
+                      <Button variant="ghost" size="icon" style={{ width: 28, height: 28, flexShrink: 0 }} aria-label="Open Notes Window" onClick={openNotesWindow} title="Pop out notes">
                         <LayoutPanelLeft size={16} />
                       </Button>
                     </div>
-                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{selectedProject.topFolder}</div>
+                    <div className={selectedDbInfo?.hidden || privacyMode ? 'privacy-blur' : ''} style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{selectedProject.topFolder}</div>
                     {selectedProject.tags && selectedProject.tags.length > 0 && (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
                         {selectedProject.tags.map(tag => (
-                          <span key={tag} style={{ fontSize: '11px', padding: '2px 8px', background: 'var(--accent)', color: '#000', borderRadius: '12px' }}>#{tag}</span>
+                          <span key={tag} style={{ fontSize: '11px', padding: '2px 8px', background: 'var(--accent)', color: 'var(--primary-foreground, #000)', borderRadius: '12px' }}>#{tag}</span>
                         ))}
                       </div>
                     )}
 
                     <div style={{ display: 'flex', gap: '16px', marginTop: '16px', fontSize: '11px', color: 'var(--text-muted)' }}>
-                      <span>💾 {selectedProject.backupCount} backups</span>
-                      <span>▶ {selectedDbInfo?.plays || 0} plays</span>
-                      <span>📂 {selectedDbInfo?.opens || 0} opens</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><HardDrive size={12} /> {selectedProject.backupCount} backups</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Play size={12} /> {selectedDbInfo?.plays || 0} plays</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><FolderOpen size={12} /> {selectedDbInfo?.opens || 0} opens</span>
                     </div>
 
                     {/* Key, Energy & Loudness (LUFS / Peak) Auto Detect Display */}
                     {(selectedProject.detectedKey || selectedProject.detectedEnergy || selectedProject.detectedLufs !== undefined) && (
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginTop: '16px', width: '100%' }}>
                         {selectedProject.detectedKey && (
-                          <div style={{ padding: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                          <div style={{ padding: '8px', background: 'var(--overlay-1)', borderRadius: '8px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
                             Key: <strong style={{ color: 'var(--text-main)' }}>{selectedProject.detectedKey}</strong>
                           </div>
                         )}
                         {selectedProject.detectedEnergy && (
-                          <div style={{ padding: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                          <div style={{ padding: '8px', background: 'var(--overlay-1)', borderRadius: '8px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
                             Energy: <strong style={{ color: 'var(--text-main)' }}>{selectedProject.detectedEnergy}</strong>
                           </div>
                         )}
                         {selectedProject.detectedLufs != null && (
-                          <div style={{ padding: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                          <div style={{ padding: '8px', background: 'var(--overlay-1)', borderRadius: '8px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
                             LUFS: <strong style={{ color: 'var(--accent)' }}>{selectedProject.detectedLufs}</strong>
                           </div>
                         )}
                         {selectedProject.detectedPeakDb != null && (
-                          <div style={{ padding: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                          <div style={{ padding: '8px', background: 'var(--overlay-1)', borderRadius: '8px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
                             Peak: <strong style={{ color: selectedProject.detectedPeakDb > -0.3 ? 'var(--health-red)' : 'var(--text-main)' }}>{selectedProject.detectedPeakDb} dB</strong>
                           </div>
                         )}
@@ -1334,9 +1415,12 @@ function App() {
                           {selectedProject.plugins.map(plug => (
                             <span
                               key={plug}
+                              role="button"
+                              tabIndex={0}
                               onClick={() => { setSearch(plug); setSelectedCollectionId('all'); }}
+                              onKeyDown={handleKeyActivate(() => { setSearch(plug); setSelectedCollectionId('all'); })}
                               title={`Filter projects using ${plug}`}
-                              style={{ fontSize: '10px', padding: '2px 7px', background: 'rgba(255,255,255,0.07)', border: '1px solid var(--glass-border)', borderRadius: '10px', cursor: 'pointer', color: 'var(--text-main)' }}
+                              style={{ fontSize: '10px', padding: '2px 7px', background: 'var(--overlay-1)', border: '1px solid var(--glass-border)', borderRadius: '10px', cursor: 'pointer', color: 'var(--text-main)' }}
                             >
                               {plug}
                             </span>
@@ -1355,18 +1439,15 @@ function App() {
                             return (
                               <Button
                                 key={col.id}
+                                size="sm"
                                 onClick={() => toggleProjectInCollection(col.id, selectedProject.id)}
                                 style={{
                                   fontSize: '11px',
-                                  padding: '4px 10px',
                                   borderRadius: '12px',
-                                  background: inCol ? 'var(--accent)' : 'rgba(255,255,255,0.05)',
-                                  color: inCol ? '#000' : '#fff',
-                                  border: 'none',
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '4px'
+                                  background: inCol ? 'var(--accent)' : 'var(--overlay-1)',
+                                  color: inCol ? 'var(--primary-foreground, #000)' : 'var(--text-main)',
+                                  border: '1px solid var(--glass-border)',
+                                  cursor: 'pointer'
                                 }}
                               >
                                 {inCol ? <Check size={12} /> : <Plus size={12} />} {col.name}
@@ -1392,7 +1473,7 @@ function App() {
                         const bounces = getProjectBounces(selectedProject);
                         if (bounces.length === 0) {
                           return (
-                            <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', textAlign: 'center' }}>
+                            <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'var(--overlay-1)', borderRadius: '10px', textAlign: 'center' }}>
                               No matching bounce found — click <strong>Link Export</strong> above
                             </div>
                           );
@@ -1403,7 +1484,7 @@ function App() {
                           <>
                             <select
                               className="collection-select"
-                              style={{ width: '100%', padding: '10px', fontSize: '13px', marginBottom: '4px' }}
+                              style={{ width: '100%', padding: '8px 10px', fontSize: '13px', marginBottom: '4px' }}
                               onChange={(e) => {
                                 togglePlay(e.target.value, e.target.options[e.target.selectedIndex].text, selectedProject.id);
                               }}
@@ -1416,17 +1497,17 @@ function App() {
                             <div style={{ display: 'flex', gap: '8px' }}>
                               <Button
                                 className="button primary"
-                                style={{ flex: 1, justifyContent: 'center', padding: '12px' }}
+                                style={{ flex: 1, justifyContent: 'center', height: '36px' }}
                                 onClick={() => togglePlay(activeBounce.path, activeBounce.name, selectedProject.id)}
                               >
                                 {isCurrentProjectAudio && isAudioLoading ? (
-                                  <><Loader2 className="animate-spin" size={16} style={{ marginRight: '8px' }} /> Loading...</>
-                                ) : isPlaying && isCurrentProjectAudio ? <><Pause size={16} fill="currentColor" style={{ marginRight: '8px' }} /> Pause</> : <><Play size={16} fill="currentColor" style={{ marginRight: '8px' }} /> Play</>}
+                                  <><Loader2 className="animate-spin" size={16} /> Loading...</>
+                                ) : isPlaying && isCurrentProjectAudio ? <><Pause size={16} fill="currentColor" /> Pause</> : <><Play size={16} fill="currentColor" style={{ marginLeft: 1 }} /> Play</>}
                               </Button>
                               <Button
                                 className="button"
                                 draggable
-                                style={{ padding: '12px', background: 'rgba(255,255,255,0.08)', cursor: 'grab' }}
+                                style={{ height: '36px', width: '36px', padding: 0, justifyContent: 'center', cursor: 'grab' }}
                                 title="Drag bounce into DAW or Finder"
                                 onDragStart={(e) => {
                                   e.preventDefault();
@@ -1437,7 +1518,7 @@ function App() {
                               </Button>
                               <Button
                                 className="button"
-                                style={{ padding: '12px', background: 'rgba(255,255,255,0.1)' }}
+                                style={{ height: '36px', width: '36px', padding: 0, justifyContent: 'center' }}
                                 title="Send to Sample Vault"
                                 onClick={async () => {
                                   if (!dbData.sampleVaultPath) {
@@ -1467,10 +1548,21 @@ function App() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Notes (Markdown)</div>
                         <div style={{ display: 'flex', gap: '4px' }}>
-                          <Button variant="ghost" size="icon" aria-label="Edit Notes" style={{ padding: '4px' }} onClick={() => setIsEditingNotes(!isEditingNotes)}>
-                            {isEditingNotes ? <Check size={14} color="var(--health-green)" /> : <Edit3 size={14} />}
+                          <Button variant="ghost" size="icon" style={{ width: 26, height: 26 }} aria-label="Edit Notes" onClick={() => setIsEditingNotes(!isEditingNotes)}>
+                            <AnimatePresence mode="popLayout" initial={false}>
+                              <motion.span
+                                key={isEditingNotes ? 'done' : 'edit'}
+                                initial={{ scale: 0.25, opacity: 0, filter: 'blur(4px)' }}
+                                animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
+                                exit={{ scale: 0.25, opacity: 0, filter: 'blur(4px)' }}
+                                transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
+                                style={{ display: 'inline-flex', alignItems: 'center' }}
+                              >
+                                {isEditingNotes ? <Check size={14} color="var(--health-green)" /> : <Edit3 size={14} />}
+                              </motion.span>
+                            </AnimatePresence>
                           </Button>
-                          <Button variant="ghost" size="icon" aria-label="Open Notes Window" onClick={openNotesWindow} title="Pop out notes">
+                          <Button variant="ghost" size="icon" style={{ width: 26, height: 26 }} aria-label="Open Notes Window" onClick={openNotesWindow} title="Pop out notes">
                             <LayoutPanelLeft size={14} />
                           </Button>
                         </div>
@@ -1505,7 +1597,7 @@ function App() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Moodboard</div>
-                        <Button variant="ghost" size="icon" aria-label="Add Image" style={{ padding: '4px' }} onClick={async () => {
+                        <Button variant="ghost" size="icon" style={{ width: 26, height: 26 }} aria-label="Add Image" onClick={async () => {
                           if (api) {
                             const res = await api.addMoodboardImage(selectedProject.path);
                             if (res.success) {
@@ -1521,10 +1613,11 @@ function App() {
                           {selectedProject.moodboardImages.map((imgPath, idx) => (
                             <div key={idx} style={{
                               width: '100%', paddingBottom: '100%', position: 'relative',
-                              borderRadius: '8px', overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.3)'
+                              borderRadius: '10px', overflow: 'hidden', backgroundColor: 'var(--overlay-1)',
+                              outline: '1px solid var(--img-outline)', outlineOffset: -1
                             }}>
                               <img
-                                src={`file://${imgPath}`}
+                                src={'file://' + imgPath.split('/').map(encodeURIComponent).join('/')}
                                 style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
                                 alt="Moodboard"
                               />
@@ -1532,7 +1625,7 @@ function App() {
                           ))}
                         </div>
                       ) : (
-                        <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'var(--overlay-1)', borderRadius: '10px', textAlign: 'center' }}>
                           Click + to add inspiration images
                         </div>
                       )}
@@ -1542,7 +1635,7 @@ function App() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Milestones</div>
-                        <Button variant="ghost" size="icon" aria-label="Save Milestone" style={{ padding: '4px' }} onClick={() => {
+                        <Button variant="ghost" size="icon" style={{ width: 26, height: 26 }} aria-label="Save Milestone" onClick={() => {
                           setShowingMilestoneInput(!showingMilestoneInput);
                           setMilestoneNote('');
                         }}>
@@ -1555,7 +1648,7 @@ function App() {
                           <Input
                             autoFocus
                             className="input"
-                            style={{ flex: 1, padding: '6px 8px', fontSize: '12px', background: 'rgba(0,0,0,0.3)', border: '1px solid var(--glass-border)' }}
+                            style={{ flex: 1, padding: '6px 8px', fontSize: '12px', border: '1px solid var(--glass-border)' }}
                             placeholder="Milestone note... (Enter to save)"
                             value={milestoneNote}
                             onChange={e => setMilestoneNote(e.target.value)}
@@ -1580,19 +1673,19 @@ function App() {
                       )}
 
                       {selectedProject.milestones && selectedProject.milestones.length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                           {selectedProject.milestones.map((ms, idx) => (
-                            <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '8px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span style={{ fontSize: '13px', fontWeight: 'bold' }}>{ms.note}</span>
-                                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                            <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '8px', background: 'var(--overlay-1)', border: '1px solid var(--panel-border)', borderRadius: '14px' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                <span style={{ fontSize: '13px', fontWeight: 'bold', minWidth: 0, overflowWrap: 'anywhere' }}>{ms.note}</span>
+                                <span style={{ fontSize: '11px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                                   {new Date(ms.timestamp).toLocaleDateString()}
                                 </span>
                               </div>
-                              <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+                              <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
                                 {ms.hasAudio && (
                                   <>
-                                    <Button variant="secondary" style={{ flex: 1, padding: '4px 8px', fontSize: '12px' }} onClick={(e) => {
+                                    <Button variant="secondary" size="sm" style={{ flex: 1, borderRadius: '6px', fontSize: '12px' }} onClick={(e) => {
                                       e.stopPropagation();
                                       setCompareAB(null);
                                       const bouncePath = `${selectedProject.path}/.sxm/milestones/${ms.id}/bounce${ms.audioExt || '.wav'}`;
@@ -1601,12 +1694,12 @@ function App() {
                                       <Play size={12} /> Play
                                     </Button>
                                     {selectedProject.wavFiles && selectedProject.wavFiles.length > 0 && (
-                                      <Button style={{ flex: 1, padding: '4px 8px', fontSize: '12px', background: 'var(--accent)' }} onClick={(e) => {
+                                      <Button size="sm" style={{ flex: 1, borderRadius: '6px', fontSize: '12px' }} onClick={(e) => {
                                         e.stopPropagation();
                                         const msBouncePath = `${selectedProject.path}/.sxm/milestones/${ms.id}/bounce${ms.audioExt || '.wav'}`;
                                         const latestBounce = selectedProject.wavFiles[0];
 
-                                        setCurrentAudio({ path: latestBounce.path, name: latestBounce.name, forcePlay: true });
+                                        setCurrentAudio({ path: latestBounce.path, name: latestBounce.name, projectId: selectedProject.id, forcePlay: true });
                                         setCompareAB({
                                           milestoneAudioPath: msBouncePath,
                                           milestoneName: ms.note,
@@ -1618,7 +1711,7 @@ function App() {
                                     )}
                                   </>
                                 )}
-                                <Button variant="secondary" style={{ flex: 1, padding: '4px 8px', fontSize: '12px', background: 'rgba(255,255,255,0.1)' }} onClick={async (e) => {
+                                <Button variant="secondary" size="sm" style={{ flex: 1, borderRadius: '6px', fontSize: '12px' }} onClick={async (e) => {
                                   e.stopPropagation();
                                   if (confirm(`Are you sure you want to restore this milestone? Your current project file will be backed up.`)) {
                                     if (api) {
@@ -1639,7 +1732,7 @@ function App() {
                           ))}
                         </div>
                       ) : (
-                        <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '12px', background: 'var(--overlay-1)', borderRadius: '10px', textAlign: 'center' }}>
                           No milestones saved. Click + to version control your project.
                         </div>
                       )}
@@ -1650,7 +1743,7 @@ function App() {
                       <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
                         Project Files ({selectedProject.projectFiles?.length || 0}) - double-click to open
                       </div>
-                      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px', border: '1px solid var(--glass-border)', borderRadius: '8px', padding: '8px', background: 'rgba(0,0,0,0.2)' }}>
+                      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px', border: '1px solid var(--glass-border)', borderRadius: '12px', padding: '8px', background: 'var(--overlay-1)' }}>
                         {selectedProject.projectFiles?.map((pf, i) => (
                           <div
                             key={i}
@@ -1668,7 +1761,7 @@ function App() {
                     {selectedProject.type === 'fl-studio' && (
                       <Button
                         className="button primary"
-                        style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
+                        style={{ width: '100%', justifyContent: 'center', height: '38px' }}
                         disabled={isRendering[selectedProject.id]}
                         onClick={async (e) => {
                           e.stopPropagation();
@@ -1696,16 +1789,16 @@ function App() {
                         }}
                       >
                         {isRendering[selectedProject.id] ? (
-                          <><span className="spinner" style={{ marginRight: '8px' }}>⏳</span> Rendering to FLAC...</>
+                          <><Loader2 className="animate-spin" size={16} /> Rendering to FLAC...</>
                         ) : (
-                          <><Disc size={16} fill="currentColor" style={{ marginRight: '8px' }} /> Export to FLAC</>
+                          <><Disc size={16} fill="currentColor" /> Export to FLAC</>
                         )}
                       </Button>
                     )}
 
                     <Button
                       className="button"
-                      style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
+                      style={{ width: '100%', justifyContent: 'center', height: '38px' }}
                       onClick={(e) => openInFinder(e, selectedProject.path)}
                     >
                       Reveal in Finder
@@ -1720,15 +1813,26 @@ function App() {
       </div>
 
       {/* Bottom Audio Player */}
-      <div className="bottom-player glass-panel">
+      <div className="bottom-player">
         <div className="player-controls">
           <Button variant="ghost" size="icon" aria-label="Previous Song" onClick={playPrevious}><SkipBack size={18} fill="currentColor" /></Button>
           <Button className="play-btn" style={{ width: 36, height: 36, padding: 0 }} onClick={togglePlayGlobal} disabled={!currentAudio || isAudioLoading}>
-            {isAudioLoading ? <Loader2 className="animate-spin" size={18} /> : isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" style={{ marginLeft: 3 }} />}
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span
+                key={isAudioLoading ? 'loading' : isPlaying ? 'pause' : 'play'}
+                initial={{ scale: 0.25, opacity: 0, filter: 'blur(4px)' }}
+                animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
+                exit={{ scale: 0.25, opacity: 0, filter: 'blur(4px)' }}
+                transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
+                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+              >
+                {isAudioLoading ? <Loader2 className="animate-spin" size={18} /> : isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" style={{ marginLeft: 2 }} />}
+              </motion.span>
+            </AnimatePresence>
           </Button>
           <Button variant="ghost" size="icon" aria-label="Next Song" onClick={playNext}><SkipForward size={18} fill="currentColor" /></Button>
           {compareAB && (
-            <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(0,0,0,0.4)', borderRadius: '20px', padding: '4px', gap: '4px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', background: 'var(--overlay-1)', border: '1px solid var(--glass-border)', borderRadius: '20px', padding: '4px', gap: '4px' }}>
               <Button
                 className={`button ${compareAB.activeTrack === 'A' ? 'primary' : ''}`}
                 style={{ padding: '4px 12px', fontSize: '12px', borderRadius: '16px', background: compareAB.activeTrack === 'A' ? 'var(--accent)' : 'transparent', border: 'none' }}
@@ -1738,8 +1842,9 @@ function App() {
               </Button>
               <Button
                 className={`button ${compareAB.activeTrack === 'B' ? 'primary' : ''}`}
-                style={{ padding: '4px 12px', fontSize: '12px', borderRadius: '16px', background: compareAB.activeTrack === 'B' ? '#f59e0b' : 'transparent', border: 'none' }}
+                style={{ padding: '4px 12px', fontSize: '12px', borderRadius: '16px', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', background: compareAB.activeTrack === 'B' ? 'var(--health-yellow, #f59e0b)' : 'transparent', color: compareAB.activeTrack === 'B' ? '#000' : 'var(--text-main)', border: 'none' }}
                 onClick={() => setCompareAB({ ...compareAB, activeTrack: 'B' })}
+                title={compareAB.milestoneName}
               >
                 {compareAB.milestoneName}
               </Button>
@@ -1747,9 +1852,10 @@ function App() {
                 className="action-btn"
                 style={{ padding: '4px', marginLeft: '4px' }}
                 onClick={() => setCompareAB(null)}
+                aria-label="Close A/B Comparison"
                 title="Close Comparison"
               >
-                <Network size={14} />
+                <X size={14} />
               </Button>
             </div>
           )}
@@ -1894,21 +2000,22 @@ function App() {
           })()}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginLeft: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginLeft: '12px' }}>
           <Button variant="ghost" size="icon" aria-label="Toggle Mute" style={{ padding: 0 }} onClick={() => setVolume(volume === 0 ? 1 : 0)}>
             {volume === 0 ? <VolumeX size={18} color="var(--text-muted)" /> : <Volume2 size={18} color="var(--text-muted)" />}
           </Button>
-          <Input
+          <input
             type="range"
+            aria-label="Volume"
             min="0" max="1" step="0.01"
             value={volume}
             onChange={(e) => setVolume(parseFloat(e.target.value))}
-            style={{ width: '60px', accentColor: 'var(--accent)' }}
+            style={{ width: '64px', accentColor: 'var(--accent)', cursor: 'pointer' }}
           />
         </div>
       </div>
 
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {isSettingsOpen && (
           <Suspense fallback={null}>
             <SettingsModal

@@ -74,17 +74,26 @@ export const ProjectGraph: React.FC<ProjectGraphProps> = ({ projects, onProjectC
   const graphRef = useRef<any>(null);
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
   const containerRef = useRef<HTMLDivElement>(null);
-  const colorsRef = useRef({ text: '#f0f7fd', muted: '#7ca8c4', accent: '#38bdf8' });
+  const [themeColors, setThemeColors] = useState({
+    text: '#f0f7fd',
+    muted: '#7ca8c4',
+    accent: '#38bdf8',
+    link: 'rgba(255, 255, 255, 0.14)',
+    font: 'Inter, sans-serif',
+  });
 
-  // Cache theme colors once instead of calling getComputedStyle inside 60fps paintNode
+  // Update theme colors in state on theme switch so ForceGraph2D redraws with the active palette/font
   useEffect(() => {
     const syncColors = () => {
       const style = getComputedStyle(document.body);
-      colorsRef.current = {
+      const isLight = document.body.classList.contains('theme-te');
+      setThemeColors({
         text: style.getPropertyValue('--text-main').trim() || '#f0f7fd',
         muted: style.getPropertyValue('--text-muted').trim() || '#7ca8c4',
         accent: style.getPropertyValue('--accent').trim() || '#38bdf8',
-      };
+        link: style.getPropertyValue('--overlay-2').trim() || (isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.14)'),
+        font: style.getPropertyValue('--font-body').trim() || 'Inter, sans-serif',
+      });
     };
     syncColors();
     const obs = new MutationObserver(syncColors);
@@ -167,7 +176,7 @@ export const ProjectGraph: React.FC<ProjectGraphProps> = ({ projects, onProjectC
   const paintNode = (node: any, ctx: CanvasRenderingContext2D, globalScale: number) => {
     const label = node.name;
     const fontSize = node.group === 'project' ? 12 / globalScale : 10 / globalScale;
-    ctx.font = `${fontSize}px Inter, sans-serif`;
+    ctx.font = `${fontSize}px ${themeColors.font}`;
 
     // Draw Node
     ctx.beginPath();
@@ -175,14 +184,14 @@ export const ProjectGraph: React.FC<ProjectGraphProps> = ({ projects, onProjectC
     ctx.arc(node.x, node.y, radius, 0, 2 * Math.PI, false);
 
     if (node.group === 'project') {
-      let color = colorsRef.current.accent;
+      let color = themeColors.accent;
       if (node.rating === 'GOLD') color = '#fbbf24';
       if (node.rating === 'SILVER') color = '#9ca3af';
 
       ctx.fillStyle = color;
       ctx.fill();
     } else {
-      ctx.fillStyle = '#6b7280';
+      ctx.fillStyle = themeColors.muted;
       ctx.fill();
     }
 
@@ -190,7 +199,7 @@ export const ProjectGraph: React.FC<ProjectGraphProps> = ({ projects, onProjectC
     if (globalScale > 1.5 || node.group === 'project') {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = node.group === 'project' ? colorsRef.current.text : colorsRef.current.muted;
+      ctx.fillStyle = node.group === 'project' ? themeColors.text : themeColors.muted;
       const textY = node.y + radius + (fontSize / 2) + 2;
       ctx.fillText(label, node.x, textY);
     }
@@ -208,7 +217,7 @@ export const ProjectGraph: React.FC<ProjectGraphProps> = ({ projects, onProjectC
         nodeLabel="fullName"
         nodeCanvasObject={paintNode}
         onNodeClick={handleNodeClick}
-        linkColor={() => 'rgba(255, 255, 255, 0.1)'}
+        linkColor={() => themeColors.link}
         linkWidth={1}
         backgroundColor="transparent"
       />

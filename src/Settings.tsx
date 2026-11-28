@@ -1,5 +1,4 @@
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, FolderOpen, Palette, Trash2, Database, Shield } from 'lucide-react';
@@ -61,28 +60,36 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
   };
 
   return (
-    <div style={{
-      position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
-      backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center',
-      backdropFilter: 'blur(8px)'
-    }}>
-      <motion.div 
-        initial={{ opacity: 0, scale: 0.95 }}
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2, ease: 'easeOut' }}
+      style={{
+        position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
+        backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        backdropFilter: 'blur(8px)'
+      }}
+    >
+      <motion.div
+        className="glass-panel"
+        initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
+        exit={{ opacity: 0, scale: 0.96 }}
+        transition={{ type: 'spring', bounce: 0, duration: 0.3 }}
         style={{
-          width: '700px', height: '500px',
+          width: 'min(700px, calc(100vw - 48px))',
+          height: 'min(500px, calc(100vh - 96px))',
           backgroundColor: 'var(--glass-bg)',
-          backdropFilter: 'blur(32px) saturate(180%)',
-          WebkitBackdropFilter: 'blur(32px) saturate(180%)',
-          borderRadius: '16px', border: '1px solid var(--glass-border)',
-          display: 'flex', overflow: 'hidden',
+          borderRadius: '20px',
+          border: '1px solid var(--glass-border)',
+          display: 'flex',
+          overflow: 'hidden',
           boxShadow: '0 24px 48px rgba(0,0,0,0.5)'
         }}
       >
         {/* Sidebar */}
-        <div style={{ width: '200px', backgroundColor: 'rgba(0,0,0,0.2)', borderRight: '1px solid var(--panel-border)', padding: '24px 16px' }}>
+        <div style={{ width: '200px', backgroundColor: 'var(--overlay-1)', borderRight: '1px solid var(--panel-border)', padding: '24px 16px' }}>
           <h2 style={{ fontSize: '18px', marginBottom: '24px', paddingLeft: '8px', color: 'var(--text-main)' }}>Settings</h2>
           
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -100,7 +107,7 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
 
         {/* Content */}
         <div style={{ flex: 1, padding: '32px', position: 'relative', overflowY: 'auto' }}>
-          <Button variant="ghost" size="icon" style={{ position: 'absolute', top: '24px', right: '24px' }} onClick={onClose}>
+          <Button variant="ghost" size="icon" aria-label="Close Settings" style={{ position: 'absolute', top: '24px', right: '24px' }} onClick={onClose}>
             <X size={20} />
           </Button>
 
@@ -113,7 +120,7 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
                 <div style={{ position: 'relative', width: '250px' }}>
                   <select 
                     className="input" 
-                    style={{ appearance: 'none', paddingRight: '32px', cursor: 'pointer', background: 'rgba(0,0,0,0.3)', width: '100%', color: 'var(--text-main)' }}
+                    style={{ appearance: 'none', paddingRight: '32px', cursor: 'pointer', width: '100%', color: 'var(--text-main)', backgroundColor: 'var(--surface)' }}
                     value={dbData.theme || 'cyanic'}
                     onChange={(e) => handleSelectTheme(e.target.value)}
                   >
@@ -160,12 +167,12 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
                 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {scanPaths.length === 0 && (
-                    <div style={{ padding: '16px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', color: 'var(--text-muted)', textAlign: 'center' }}>
+                    <div style={{ padding: '16px', background: 'var(--overlay-1)', borderRadius: '10px', color: 'var(--text-muted)', textAlign: 'center' }}>
                       No paths added. Add your Ableton or FL Studio project folders to begin scanning.
                     </div>
                   )}
                   {scanPaths.map((p, idx) => (
-                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px', background: 'rgba(255,255,255,0.05)', borderRadius: '8px' }}>
+                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px', background: 'var(--surface)', border: '1px solid var(--glass-border)', borderRadius: '10px', gap: '8px' }}>
                       <div style={{ flex: 1, fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p}</div>
                       <Button aria-label={`Remove path ${p}`} className="action-btn" onClick={() => removePath(p)}>
                         <Trash2 size={16} color="var(--health-red)" />
@@ -183,11 +190,11 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
                   </Button>
                 </div>
                 {dbData.sampleVaultPath ? (
-                  <div style={{ padding: '12px', background: 'rgba(255,255,255,0.05)', borderRadius: '8px', fontSize: '13px' }}>
+                  <div style={{ padding: '12px', background: 'var(--surface)', border: '1px solid var(--glass-border)', borderRadius: '10px', fontSize: '13px' }}>
                     {dbData.sampleVaultPath}
                   </div>
                 ) : (
-                  <div style={{ padding: '12px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', color: 'var(--text-muted)', textAlign: 'center', fontSize: '13px' }}>
+                  <div style={{ padding: '12px', background: 'var(--overlay-1)', borderRadius: '10px', color: 'var(--text-muted)', textAlign: 'center', fontSize: '13px' }}>
                     Not configured. Choose a folder to save your exported bounces.
                   </div>
                 )}
@@ -202,9 +209,10 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
               <div style={{ marginBottom: '24px' }}>
                 <label style={{ display: 'block', marginBottom: '8px', color: 'var(--text-muted)' }}>Audio Player</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <Input 
-                    type="checkbox" 
+                  <input
+                    type="checkbox"
                     id="autoplay"
+                    style={{ accentColor: 'var(--accent)', width: 16, height: 16, cursor: 'pointer' }}
                     checked={dbData.autoPlayAudio !== false}
                     onChange={(e) => {
                       const updatedDb = { ...dbData, autoPlayAudio: e.target.checked };
@@ -212,11 +220,11 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
                       if (api) api.saveDbData(updatedDb);
                     }}
                   />
-                  <label htmlFor="autoplay" style={{ fontSize: '14px', color: 'var(--text-main)' }}>Autoplay audio when selecting a file</label>
+                  <label htmlFor="autoplay" style={{ fontSize: '14px', color: 'var(--text-main)', cursor: 'pointer' }}>Autoplay audio when selecting a file</label>
                 </div>
               </div>
 
-              <div style={{ marginTop: '48px', paddingTop: '24px', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+              <div style={{ marginTop: '48px', paddingTop: '24px', borderTop: '1px solid var(--panel-border)' }}>
                 <h4 style={{ color: 'var(--health-red)', marginBottom: '16px' }}>Danger Zone</h4>
                 <Button variant="secondary" style={{ border: '1px solid var(--health-red)', color: 'var(--health-red)' }} onClick={clearCache}>
                   <Trash2 size={16} /> Reset App Cache
@@ -229,6 +237,6 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
           )}
         </div>
       </motion.div>
-    </div>
+    </motion.div>
   );
 }
