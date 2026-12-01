@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
-import { Search, FolderOpen, Folder, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network, Loader2, ArrowUpDown, GripVertical, X, HardDrive } from 'lucide-react';
+import { Search, FolderOpen, Folder, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network, Loader2, ArrowUpDown, GripVertical, X, HardDrive, Columns3, CheckSquare, Clock, Trash2, Bold, Italic, Heading2, List, ListChecks, Code, Quote, Eye } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import WaveSurfer from 'wavesurfer.js';
@@ -8,10 +8,23 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { usePlayerTimeStore } from './store';
+import {
+  PRODUCTION_STAGES,
+  STAGE_META,
+  PRIORITY_META,
+  TASK_TEMPLATES,
+  normalizeStage,
+  getNextStage,
+  type ProductionStage,
+  type TrackPriority,
+  type TrackTask,
+} from './types/production';
 
 const Dashboard = lazy(() => import('./Dashboard').then(m => ({ default: m.Dashboard })));
 const SettingsModal = lazy(() => import('./Settings').then(m => ({ default: m.SettingsModal })));
 const ProjectGraph = lazy(() => import('./components/ProjectGraph').then(m => ({ default: m.ProjectGraph })));
+const KanbanBoard = lazy(() => import('./components/KanbanBoard').then(m => ({ default: m.KanbanBoard })));
+const QuickSearchModal = lazy(() => import('./components/QuickSearchModal').then(m => ({ default: m.QuickSearchModal })));
 
 const formatClockTime = (seconds: number) => {
   if (isNaN(seconds) || seconds < 0) return '0:00';
@@ -127,6 +140,8 @@ export interface DbData {
     key?: string;
     energy?: 'Low' | 'Medium' | 'High';
     linkedAudio?: { name: string; path: string };
+    priority?: TrackPriority;
+    tasks?: TrackTask[];
   }>;
 }
 
@@ -162,7 +177,12 @@ function App() {
   const [renameValue, setRenameValue] = useState('');
   const [showingMilestoneInput, setShowingMilestoneInput] = useState(false);
   const [milestoneNote, setMilestoneNote] = useState('');
+  const [inspectorTab, setInspectorTab] = useState<'track' | 'versions' | 'creative'>('track');
+  const [newTaskText, setNewTaskText] = useState('');
+  const [attachTaskTimestamp, setAttachTaskTimestamp] = useState(false);
+  const [isQuickSearchOpen, setIsQuickSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const notesTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Audio Player State (audioTime isolated in Zustand store to prevent 10fps App re-renders)
   const [currentAudio, setCurrentAudio] = useState<AudioState | null>(null);
@@ -482,12 +502,112 @@ function App() {
     saveDb(newData);
   };
 
+  const setProjectStage = (id: string, stage: ProductionStage) => {
+    const current = dbData.projects[id] || { notes: '', heart: false, active: false, hidden: false, status: 'Idea', colorTag: '' };
+    const newData = { ...dbData, projects: { ...dbData.projects, [id]: { ...current, status: stage } } };
+    saveDb(newData);
+  };
+
   const toggleStatus = (id: string) => {
-    const current = dbData.projects[id] || {};
-    const cycle: Record<string, string> = { '': 'Active', 'Active': 'Done', 'Done': '' };
-    const nextStatus = cycle[current.status || ''] ?? 'Active';
+    const current = dbData.projects[id] || { notes: '', heart: false, active: false, hidden: false, status: 'Idea', colorTag: '' };
+    const nextStatus = getNextStage(current.status);
     const newData = { ...dbData, projects: { ...dbData.projects, [id]: { ...current, status: nextStatus } } };
     saveDb(newData);
+  };
+
+  const setProjectPriority = (id: string, priority: TrackPriority) => {
+    const current = dbData.projects[id] || { notes: '', heart: false, active: false, hidden: false, status: 'Idea', colorTag: '' };
+    const newData = { ...dbData, projects: { ...dbData.projects, [id]: { ...current, priority } } };
+    saveDb(newData);
+  };
+
+  const addTrackTask = (projectId: string, text: string, timestamp?: number) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const current = dbData.projects[projectId] || { notes: '', heart: false, active: false, hidden: false, status: 'Idea', colorTag: '' };
+    const existing = current.tasks || [];
+    const newTask: TrackTask = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      text: trimmed,
+      done: false,
+      ...(timestamp !== undefined ? { timestamp } : {}),
+      createdAt: Date.now(),
+    };
+    saveDb({
+      ...dbData,
+      projects: {
+        ...dbData.projects,
+        [projectId]: { ...current, tasks: [...existing, newTask] },
+      },
+    });
+  };
+
+  const toggleTrackTask = (projectId: string, taskId: string) => {
+    const current = dbData.projects[projectId];
+    if (!current?.tasks) return;
+    const updatedTasks = current.tasks.map(t => t.id === taskId ? { ...t, done: !t.done } : t);
+    saveDb({
+      ...dbData,
+      projects: {
+        ...dbData.projects,
+        [projectId]: { ...current, tasks: updatedTasks },
+      },
+    });
+  };
+
+  const deleteTrackTask = (projectId: string, taskId: string) => {
+    const current = dbData.projects[projectId];
+    if (!current?.tasks) return;
+    const updatedTasks = current.tasks.filter(t => t.id !== taskId);
+    saveDb({
+      ...dbData,
+      projects: {
+        ...dbData.projects,
+        [projectId]: { ...current, tasks: updatedTasks },
+      },
+    });
+  };
+
+  const applyTaskTemplate = (projectId: string, templateKey: 'mixdown' | 'release') => {
+    const current = dbData.projects[projectId] || { notes: '', heart: false, active: false, hidden: false, status: 'Idea', colorTag: '' };
+    const existing = current.tasks || [];
+    const existingTexts = new Set(existing.map(t => t.text.toLowerCase()));
+    const toAdd: TrackTask[] = TASK_TEMPLATES[templateKey].items
+      .filter(item => !existingTexts.has(item.toLowerCase()))
+      .map((text, idx) => ({
+        id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        text,
+        done: false,
+        createdAt: Date.now() + idx,
+      }));
+    if (toAdd.length === 0) return;
+    saveDb({
+      ...dbData,
+      projects: {
+        ...dbData.projects,
+        [projectId]: { ...current, tasks: [...existing, ...toAdd] },
+      },
+    });
+  };
+
+  const seekToTaskTimestamp = (project: Project, seconds: number) => {
+    const bounces = getProjectBounces(project);
+    if (bounces.length === 0) return;
+    const isPlayingThis = currentAudio && (currentAudio.projectId === project.id || bounces.some(b => b.path === currentAudio.path));
+    if (isPlayingThis && wavesurfer.current) {
+      const dur = wavesurfer.current.getDuration();
+      if (dur > 0) {
+        wavesurfer.current.seekTo(Math.max(0, Math.min(1, seconds / dur)));
+        if (!isPlaying) wavesurfer.current.play().catch(() => {});
+      }
+    } else {
+      const target = bounces[0];
+      setCurrentAudio({ path: target.path, name: target.name, projectId: project.id, forcePlay: true });
+      const seekOnce = (dur: number) => {
+        if (dur > 0) wavesurfer.current?.seekTo(Math.max(0, Math.min(1, seconds / dur)));
+      };
+      wavesurfer.current?.once('ready', seekOnce);
+    }
   };
 
   const toggleHidden = (id: string) => {
@@ -547,37 +667,111 @@ function App() {
     }
   };
 
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    if (value.trim() && (selectedCollectionId === 'dashboard' || selectedCollectionId === 'mindmap')) {
+      setSelectedCollectionId('all');
+    }
+  };
+
+  const insertMarkdownSyntax = (projectId: string, prefix: string, suffix = '', placeholder = '') => {
+    const current = dbData.projects[projectId]?.notes || '';
+    const el = notesTextareaRef.current;
+    if (!el) {
+      updateNotes(projectId, `${current}${current ? '\n' : ''}${prefix}${placeholder}${suffix}`);
+      return;
+    }
+    const start = el.selectionStart ?? current.length;
+    const end = el.selectionEnd ?? current.length;
+    const selected = current.slice(start, end) || placeholder;
+    const next = current.slice(0, start) + prefix + selected + suffix + current.slice(end);
+    updateNotes(projectId, next);
+    requestAnimationFrame(() => {
+      el.focus();
+      const cursorStart = start + prefix.length;
+      const cursorEnd = cursorStart + selected.length;
+      el.setSelectionRange(cursorStart, cursorEnd);
+    });
+  };
+
+  const toggleMarkdownCheckboxAtLine = (projectId: string, lineNumber?: number) => {
+    const current = dbData.projects[projectId]?.notes || '';
+    const lines = current.split('\n');
+    const toggleLine = (line: string) =>
+      line.replace(/^(\s*[-*+]\s+\[)([ xX])(\])/, (_m, before, state, after) => {
+        return `${before}${state.toLowerCase() === 'x' ? ' ' : 'x'}${after}`;
+      });
+
+    if (lineNumber && lineNumber >= 1 && lineNumber <= lines.length) {
+      const nextLine = toggleLine(lines[lineNumber - 1]);
+      if (nextLine !== lines[lineNumber - 1]) {
+        lines[lineNumber - 1] = nextLine;
+        updateNotes(projectId, lines.join('\n'));
+        return;
+      }
+    }
+    // Fallback: toggle first checkbox line if position wasn't provided
+    const idx = lines.findIndex((l) => /^\s*[-*+]\s+\[[ xX]\]/.test(l));
+    if (idx !== -1) {
+      lines[idx] = toggleLine(lines[idx]);
+      updateNotes(projectId, lines.join('\n'));
+    }
+  };
+
   const filteredProjects = useMemo(() => {
     const q = search.trim().toLowerCase();
     return projects.filter(p => {
+      const dbInfo = dbData.projects[p.id] || {};
+      const stage = normalizeStage(dbInfo.status);
+
       if (q) {
         const matchesName = p.name.toLowerCase().includes(q);
+        const matchesFolder = (p.topFolder || '').toLowerCase().includes(q);
         const matchesTag = p.tags?.some(t => t.toLowerCase().includes(q));
         const matchesPlugin = p.plugins?.some(pl => pl.toLowerCase().includes(q));
-        const matchesKey = (dbData.projects[p.id]?.key || p.detectedKey || '').toLowerCase().includes(q);
-        if (!matchesName && !matchesTag && !matchesPlugin && !matchesKey) return false;
+        const matchesKey = (dbInfo.key || p.detectedKey || '').toLowerCase().includes(q);
+        const matchesBpm = p.bpm ? `${p.bpm} bpm ${p.bpm}bpm`.includes(q) : false;
+        const matchesBounce = p.wavFiles?.some(w => w.name.toLowerCase().includes(q));
+        const matchesFile = p.projectFiles?.some(f => f.name.toLowerCase().includes(q));
+        const matchesNotes = (dbInfo.notes || '').toLowerCase().includes(q);
+        const matchesTasks = (dbInfo.tasks || []).some(t => t.text.toLowerCase().includes(q));
+        const matchesStage = stage.toLowerCase().includes(q);
+        const matchesPriority = (dbInfo.priority || '').toLowerCase().includes(q);
+        if (
+          !matchesName &&
+          !matchesFolder &&
+          !matchesTag &&
+          !matchesPlugin &&
+          !matchesKey &&
+          !matchesBpm &&
+          !matchesBounce &&
+          !matchesFile &&
+          !matchesNotes &&
+          !matchesTasks &&
+          !matchesStage &&
+          !matchesPriority
+        ) {
+          return false;
+        }
       }
-
-      const dbInfo = dbData.projects[p.id] || {};
 
       // Check status filter
       if (filterStatus !== 'All Status') {
-        const targetStatus = filterStatus === '-' ? '' : filterStatus;
-        if ((dbInfo.status || '') !== targetStatus) return false;
+        if (stage !== filterStatus) return false;
       }
 
       // Check smart filter presets
       if (smartFilter === 'has-bounce' && (!p.wavFiles || p.wavFiles.length === 0)) return false;
       if (smartFilter === 'no-bounce' && p.wavFiles && p.wavFiles.length > 0) return false;
       if (smartFilter === 'high-energy' && (dbInfo.energy || p.detectedEnergy) !== 'High') return false;
-      if (smartFilter === 'active-bounce' && (dbInfo.status !== 'Active' || !p.wavFiles || p.wavFiles.length === 0)) return false;
+      if (smartFilter === 'active-bounce' && (!['Arrangement', 'Mixing', 'Mastering'].includes(stage) || !p.wavFiles || p.wavFiles.length === 0)) return false;
       if (smartFilter === '120-130' && (!p.bpm || p.bpm < 120 || p.bpm > 130)) return false;
 
-      // Check hide done
-      if (hideDone && dbInfo.status === 'Done') return false;
+      // Check hide done (hides Released & Archived)
+      if (hideDone && (stage === 'Released' || stage === 'Archived')) return false;
 
       // Check collections
-      if (selectedCollectionId !== 'all' && selectedCollectionId !== 'dashboard' && selectedCollectionId !== 'mindmap') {
+      if (selectedCollectionId !== 'all' && selectedCollectionId !== 'board' && selectedCollectionId !== 'dashboard' && selectedCollectionId !== 'mindmap') {
         if (selectedCollectionId.startsWith('folder:')) {
           const folder = selectedCollectionId.replace('folder:', '');
           if (p.topFolder !== folder) return false;
@@ -692,6 +886,11 @@ function App() {
   };
 
   const togglePlay = (audioPath: string, audioName: string, projectId?: string) => {
+    if (projectId) {
+      setSelectedProjectId(projectId);
+      setIsRightSidebarOpen(true);
+      setIsRenaming(false);
+    }
     const isSameTrack = currentAudio?.path === audioPath && (!projectId || !currentAudio.projectId || currentAudio.projectId === projectId);
     if (isSameTrack) {
       wavesurfer.current?.playPause();
@@ -715,11 +914,7 @@ function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        if (selectedCollectionIdRef.current === 'dashboard' || selectedCollectionIdRef.current === 'mindmap') {
-          setSelectedCollectionId('all');
-        }
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
+        setIsQuickSearchOpen(prev => !prev);
         return;
       }
 
@@ -791,13 +986,61 @@ function App() {
               ref={searchInputRef}
               type="text"
               aria-label="Search projects"
-              placeholder="Search projects, tags, plugins... (⌘K)"
+              placeholder="Search songs, folders, BPM, key, tags, plugins..."
               className="input"
-              style={{ background: 'transparent', border: 'none' }}
+              style={{ background: 'transparent', border: 'none', paddingRight: '58px' }}
               value={search}
               spellCheck={false}
-              onChange={e => setSearch(e.target.value)}
+              onChange={e => handleSearchChange(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Escape' && search) {
+                  setSearch('');
+                }
+              }}
             />
+            {search ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearch('')}
+                style={{
+                  position: 'absolute',
+                  right: '10px',
+                  background: 'var(--overlay-2)',
+                  border: 'none',
+                  borderRadius: '6px',
+                  padding: '3px',
+                  cursor: 'pointer',
+                  color: 'var(--text-muted)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <X size={13} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label="Open Quick Song Finder"
+                title="Quick Song Finder (⌘K)"
+                onClick={() => setIsQuickSearchOpen(true)}
+                style={{
+                  position: 'absolute',
+                  right: '8px',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  padding: '2px 7px',
+                  borderRadius: '6px',
+                  background: 'var(--overlay-1)',
+                  border: '1px solid var(--panel-border)',
+                  color: 'var(--text-muted)',
+                  cursor: 'pointer',
+                }}
+              >
+                ⌘K
+              </button>
+            )}
           </div>
 
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center', fontSize: '13px', color: 'var(--text-muted)' }}>
@@ -823,11 +1066,12 @@ function App() {
               className="collection-select"
               value={filterStatus}
               onChange={e => setFilterStatus(e.target.value)}
+              title="Filter by Production Stage"
             >
-              <option value="All Status">All Status</option>
-              <option value="Active">Active</option>
-              <option value="Done">Done</option>
-              <option value="-">-</option>
+              <option value="All Status">All Stages</option>
+              {PRODUCTION_STAGES.map(stage => (
+                <option key={stage} value={stage}>{stage}</option>
+              ))}
             </select>
 
             <Button
@@ -886,6 +1130,18 @@ function App() {
             >
               <Library size={18} />
               <span>All Projects</span>
+            </div>
+
+            <div
+              role="button"
+              tabIndex={0}
+              className={`collection-item ${selectedCollectionId === 'board' ? 'active' : ''}`}
+              onClick={() => setSelectedCollectionId('board')}
+              onKeyDown={handleKeyActivate(() => setSelectedCollectionId('board'))}
+              style={{ marginTop: '8px' }}
+            >
+              <Columns3 size={18} />
+              <span>Board</span>
             </div>
 
             <div
@@ -1072,6 +1328,24 @@ function App() {
                       </Button>
                     )}
                   </div>
+                ) : selectedCollectionId === 'board' ? (
+                  <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><Loader2 className="animate-spin" size={24} /></div>}>
+                    <KanbanBoard
+                      projects={filteredProjects}
+                      dbData={dbData}
+                      searchQuery={search}
+                      onSearchChange={handleSearchChange}
+                      selectedProjectId={selectedProjectId}
+                      currentAudio={currentAudio}
+                      isPlaying={isPlaying}
+                      isAudioLoading={isAudioLoading}
+                      privacyMode={privacyMode}
+                      getProjectBounces={getProjectBounces}
+                      onSelectProject={handleProjectSelect}
+                      onTogglePlay={togglePlay}
+                      onChangeStage={setProjectStage}
+                    />
+                  </Suspense>
                 ) : selectedCollectionId === 'mindmap' ? (
                   <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><Loader2 className="animate-spin" size={24} /></div>}>
                     <ProjectGraph
@@ -1115,7 +1389,10 @@ function App() {
                         data={filteredProjects}
                         itemContent={(_, project) => {
                           const dbInfo = dbData.projects[project.id] || {};
-                          const statusClass = dbInfo.status === 'Active' ? 'active' : dbInfo.status === 'Done' ? 'done' : 'none';
+                          const stage = normalizeStage(dbInfo.status);
+                          const stageMeta = STAGE_META[stage];
+                          const tasks = dbInfo.tasks || [];
+                          const doneTasks = tasks.filter(t => t.done).length;
                           const relativeTime = getRelativeTime(project.lastModified);
 
                           return (
@@ -1142,8 +1419,13 @@ function App() {
                                   <div className={dbInfo.hidden || privacyMode ? 'privacy-blur' : ''} style={{ fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={project.topFolder}>
                                     {project.topFolder}
                                   </div>
-                                  {(project.tags && project.tags.length > 0) || project.detectedKey || project.detectedEnergy || dbData.projects[project.id]?.key || dbData.projects[project.id]?.energy ? (
+                                  {(project.tags && project.tags.length > 0) || project.detectedKey || project.detectedEnergy || dbData.projects[project.id]?.key || dbData.projects[project.id]?.energy || tasks.length > 0 ? (
                                     <div style={{ display: 'flex', gap: '4px', overflow: 'hidden' }}>
+                                      {tasks.length > 0 && (
+                                        <span style={{ fontSize: '10px', padding: '1px 5px', background: doneTasks === tasks.length ? 'var(--health-green)' : 'var(--overlay-2)', color: doneTasks === tasks.length ? '#000' : 'var(--text-main)', borderRadius: '4px', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+                                          ✓ {doneTasks}/{tasks.length}
+                                        </span>
+                                      )}
                                       {project.tags && project.tags.map(tag => (
                                         <span key={tag} style={{ fontSize: '10px', padding: '1px 4px', background: 'var(--accent)', color: '#000', borderRadius: '4px', whiteSpace: 'nowrap' }}>#{tag}</span>
                                       ))}
@@ -1214,10 +1496,25 @@ function App() {
                                 {relativeTime}
                               </div>
 
-                              {/* Status */}
+                              {/* Status / Production Stage */}
                               <div className="table-cell" style={{ display: 'flex', justifyContent: 'center' }}>
-                                <Button variant="outline" size="sm" aria-label="Toggle Status" className={`status-badge ${statusClass}`} onClick={(e) => { e.stopPropagation(); toggleStatus(project.id); }}>
-                                  {dbInfo.status || '-'}
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  aria-label={`Stage: ${stage}`}
+                                  title={`Stage: ${stage} (click to advance)`}
+                                  className="status-badge"
+                                  style={{
+                                    background: stageMeta.bg,
+                                    color: stageMeta.color,
+                                    borderColor: `color-mix(in srgb, ${stageMeta.color} 40%, transparent)`,
+                                    height: '24px',
+                                    padding: '0 6px',
+                                    fontSize: '10px',
+                                  }}
+                                  onClick={(e) => { e.stopPropagation(); toggleStatus(project.id); }}
+                                >
+                                  {stageMeta.short}
                                 </Button>
                               </div>
 
@@ -1375,92 +1672,74 @@ function App() {
                       </div>
                     )}
 
-                    <div style={{ display: 'flex', gap: '16px', marginTop: '16px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                    <div style={{ display: 'flex', gap: '8px', marginTop: '12px', width: '100%' }}>
+                      <select
+                        className="collection-select"
+                        aria-label="Production Stage"
+                        style={{ flex: 1, padding: '6px 8px', fontSize: '12px', fontWeight: 600, color: STAGE_META[normalizeStage(selectedDbInfo?.status)].color }}
+                        value={normalizeStage(selectedDbInfo?.status)}
+                        onChange={(e) => setProjectStage(selectedProject.id, e.target.value as ProductionStage)}
+                      >
+                        {PRODUCTION_STAGES.map(stage => (
+                          <option key={stage} value={stage}>{stage}</option>
+                        ))}
+                      </select>
+                      <select
+                        className="collection-select"
+                        aria-label="Track Priority"
+                        style={{ flex: 1, padding: '6px 8px', fontSize: '12px' }}
+                        value={selectedDbInfo?.priority || 'none'}
+                        onChange={(e) => setProjectPriority(selectedProject.id, e.target.value as TrackPriority)}
+                      >
+                        {(Object.keys(PRIORITY_META) as TrackPriority[]).map(prio => (
+                          <option key={prio} value={prio}>{PRIORITY_META[prio].label}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '16px', marginTop: '12px', fontSize: '11px', color: 'var(--text-muted)' }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><HardDrive size={12} /> {selectedProject.backupCount} backups</span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Play size={12} /> {selectedDbInfo?.plays || 0} plays</span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><FolderOpen size={12} /> {selectedDbInfo?.opens || 0} opens</span>
                     </div>
 
-                    {/* Key, Energy & Loudness (LUFS / Peak) Auto Detect Display */}
-                    {(selectedProject.detectedKey || selectedProject.detectedEnergy || selectedProject.detectedLufs !== undefined) && (
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginTop: '16px', width: '100%' }}>
-                        {selectedProject.detectedKey && (
-                          <div style={{ padding: '8px', background: 'var(--overlay-1)', borderRadius: '8px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                            Key: <strong style={{ color: 'var(--text-main)' }}>{selectedProject.detectedKey}</strong>
-                          </div>
-                        )}
-                        {selectedProject.detectedEnergy && (
-                          <div style={{ padding: '8px', background: 'var(--overlay-1)', borderRadius: '8px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                            Energy: <strong style={{ color: 'var(--text-main)' }}>{selectedProject.detectedEnergy}</strong>
-                          </div>
-                        )}
-                        {selectedProject.detectedLufs != null && (
-                          <div style={{ padding: '8px', background: 'var(--overlay-1)', borderRadius: '8px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                            LUFS: <strong style={{ color: 'var(--accent)' }}>{selectedProject.detectedLufs}</strong>
-                          </div>
-                        )}
-                        {selectedProject.detectedPeakDb != null && (
-                          <div style={{ padding: '8px', background: 'var(--overlay-1)', borderRadius: '8px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                            Peak: <strong style={{ color: selectedProject.detectedPeakDb > -0.3 ? 'var(--health-red)' : 'var(--text-main)' }}>{selectedProject.detectedPeakDb} dB</strong>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Detected VST / AU Plugins */}
-                    {selectedProject.plugins && selectedProject.plugins.length > 0 && (
-                      <div style={{ marginTop: '16px', width: '100%' }}>
-                        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '6px' }}>Plugins ({selectedProject.plugins.length})</div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', maxHeight: '72px', overflowY: 'auto' }}>
-                          {selectedProject.plugins.map(plug => (
-                            <span
-                              key={plug}
-                              role="button"
-                              tabIndex={0}
-                              onClick={() => { setSearch(plug); setSelectedCollectionId('all'); }}
-                              onKeyDown={handleKeyActivate(() => { setSearch(plug); setSelectedCollectionId('all'); })}
-                              title={`Filter projects using ${plug}`}
-                              style={{ fontSize: '10px', padding: '2px 7px', background: 'var(--overlay-1)', border: '1px solid var(--glass-border)', borderRadius: '10px', cursor: 'pointer', color: 'var(--text-main)' }}
-                            >
-                              {plug}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Collections / Playlists */}
-                    {dbData.collections && dbData.collections.length > 0 && (
-                      <div style={{ marginTop: '16px' }}>
-                        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '8px' }}>Add to Collections</div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                          {dbData.collections.map(col => {
-                            const inCol = col.projects.includes(selectedProject.id);
-                            return (
-                              <Button
-                                key={col.id}
-                                size="sm"
-                                onClick={() => toggleProjectInCollection(col.id, selectedProject.id)}
-                                style={{
-                                  fontSize: '11px',
-                                  borderRadius: '12px',
-                                  background: inCol ? 'var(--accent)' : 'var(--overlay-1)',
-                                  color: inCol ? 'var(--primary-foreground, #000)' : 'var(--text-main)',
-                                  border: '1px solid var(--glass-border)',
-                                  cursor: 'pointer'
-                                }}
-                              >
-                                {inCol ? <Check size={12} /> : <Plus size={12} />} {col.name}
-                              </Button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
+                    {/* 3-Tab Track Sheet Switcher */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '4px', marginTop: '14px', width: '100%', padding: '3px', borderRadius: '10px', background: 'var(--overlay-1)', border: '1px solid var(--panel-border)' }}>
+                      {([
+                        { id: 'track', label: 'Track' },
+                        { id: 'versions', label: 'Versions' },
+                        { id: 'creative', label: 'Creative' },
+                      ] as const).map(tab => {
+                        const active = inspectorTab === tab.id;
+                        const taskCount = tab.id === 'track' ? (selectedDbInfo?.tasks?.filter(t => !t.done).length || 0) : 0;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setInspectorTab(tab.id)}
+                            style={{
+                              padding: '5px 8px',
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              borderRadius: '7px',
+                              border: 'none',
+                              cursor: 'pointer',
+                              background: active ? 'var(--accent)' : 'transparent',
+                              color: active ? 'var(--primary-foreground, #000)' : 'var(--text-muted)',
+                              transition: 'background-color 140ms var(--ease-out), color 140ms var(--ease-out)',
+                            }}
+                          >
+                            {tab.label}{taskCount > 0 ? ` (${taskCount})` : ''}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  <div className="notes-area" style={{ padding: '0 20px 20px', gap: '20px' }}>
+                  <div className="notes-area" style={{ padding: '16px 20px 20px', gap: '20px' }}>
 
+                    {inspectorTab === 'track' && (
+                      <>
                     {/* Bounces */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1543,51 +1822,383 @@ function App() {
                       })()}
                     </div>
 
+                    {/* Actionable Tasks & Mix Checklist (Jira for Producers) */}
+                    {(() => {
+                      const tasks = selectedDbInfo?.tasks || [];
+                      const doneCount = tasks.filter(t => t.done).length;
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <CheckSquare size={13} /> Tasks {tasks.length > 0 ? `(${doneCount}/${tasks.length})` : ''}
+                            </div>
+                            <div style={{ display: 'flex', gap: '4px' }}>
+                              <Button variant="ghost" size="sm" style={{ padding: '2px 6px', fontSize: '10px', height: '22px' }} onClick={() => applyTaskTemplate(selectedProject.id, 'mixdown')} title="Add standard Mixdown checklist">
+                                + Mixdown
+                              </Button>
+                              <Button variant="ghost" size="sm" style={{ padding: '2px 6px', fontSize: '10px', height: '22px' }} onClick={() => applyTaskTemplate(selectedProject.id, 'release')} title="Add Release Readiness checklist">
+                                + Release
+                              </Button>
+                            </div>
+                          </div>
+
+                          {tasks.length > 0 && (
+                            <div style={{ height: 4, borderRadius: 2, background: 'var(--overlay-2)', overflow: 'hidden' }}>
+                              <div style={{
+                                height: '100%',
+                                width: `${Math.round((doneCount / tasks.length) * 100)}%`,
+                                background: doneCount === tasks.length ? 'var(--health-green, #10b981)' : 'var(--accent)',
+                                transition: 'width 160ms var(--ease-out)',
+                              }} />
+                            </div>
+                          )}
+
+                          <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                            <Input
+                              className="input"
+                              style={{ flex: 1, fontSize: '12px', padding: '6px 8px' }}
+                              placeholder="Add task... (Enter)"
+                              value={newTaskText}
+                              onChange={(e) => setNewTaskText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && newTaskText.trim()) {
+                                  const ts = attachTaskTimestamp ? Math.floor(usePlayerTimeStore.getState().audioTime) : undefined;
+                                  addTrackTask(selectedProject.id, newTaskText, ts);
+                                  setNewTaskText('');
+                                  setAttachTaskTimestamp(false);
+                                }
+                              }}
+                            />
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              style={{
+                                width: 30,
+                                height: 30,
+                                background: attachTaskTimestamp ? 'var(--accent-glow)' : 'var(--overlay-1)',
+                                color: attachTaskTimestamp ? 'var(--accent)' : 'var(--text-muted)',
+                                border: '1px solid var(--glass-border)',
+                              }}
+                              title={attachTaskTimestamp ? 'Will attach current playhead timestamp' : 'Attach current playhead timestamp'}
+                              aria-label="Attach Timestamp"
+                              onClick={() => setAttachTaskTimestamp(!attachTaskTimestamp)}
+                            >
+                              <Clock size={13} />
+                            </Button>
+                          </div>
+
+                          {tasks.length > 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                              {tasks.map(task => (
+                                <div
+                                  key={task.id}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    padding: '7px 9px',
+                                    borderRadius: '8px',
+                                    background: 'var(--overlay-1)',
+                                    border: '1px solid var(--panel-border)',
+                                    fontSize: '12px',
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={task.done}
+                                    onChange={() => toggleTrackTask(selectedProject.id, task.id)}
+                                    style={{ accentColor: 'var(--accent)', width: 14, height: 14, cursor: 'pointer', flexShrink: 0 }}
+                                  />
+                                  <span style={{
+                                    flex: 1,
+                                    minWidth: 0,
+                                    overflowWrap: 'anywhere',
+                                    textDecoration: task.done ? 'line-through' : 'none',
+                                    color: task.done ? 'var(--text-muted)' : 'var(--text-main)',
+                                  }}>
+                                    {task.text}
+                                  </span>
+                                  {task.timestamp !== undefined && (
+                                    <button
+                                      type="button"
+                                      onClick={() => seekToTaskTimestamp(selectedProject, task.timestamp!)}
+                                      title={`Jump to ${formatClockTime(task.timestamp)}`}
+                                      style={{
+                                        fontSize: '10px',
+                                        padding: '1px 5px',
+                                        borderRadius: '4px',
+                                        border: 'none',
+                                        cursor: 'pointer',
+                                        background: 'color-mix(in srgb, var(--accent) 20%, transparent)',
+                                        color: 'var(--accent)',
+                                        fontVariantNumeric: 'tabular-nums',
+                                        flexShrink: 0,
+                                      }}
+                                    >
+                                      @{formatClockTime(task.timestamp)}
+                                    </button>
+                                  )}
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    style={{ width: 20, height: 20, opacity: 0.6, flexShrink: 0 }}
+                                    aria-label="Delete task"
+                                    onClick={() => deleteTrackTask(selectedProject.id, task.id)}
+                                  >
+                                    <Trash2 size={11} />
+                                  </Button>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div style={{ fontSize: '12px', color: 'var(--text-muted)', padding: '10px', background: 'var(--overlay-1)', borderRadius: '8px', textAlign: 'center' }}>
+                              No tasks yet — add a mix note or apply a checklist above.
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* Collections / Sprints */}
+                    {dbData.collections && dbData.collections.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Collections / Releases</div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                          {dbData.collections.map(col => {
+                            const inCol = col.projects.includes(selectedProject.id);
+                            return (
+                              <Button
+                                key={col.id}
+                                size="sm"
+                                onClick={() => toggleProjectInCollection(col.id, selectedProject.id)}
+                                style={{
+                                  fontSize: '11px',
+                                  borderRadius: '12px',
+                                  background: inCol ? 'var(--accent)' : 'var(--overlay-1)',
+                                  color: inCol ? 'var(--primary-foreground, #000)' : 'var(--text-main)',
+                                  border: '1px solid var(--glass-border)',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                {inCol ? <Check size={12} /> : <Plus size={12} />} {col.name}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                      </>
+                    )}
+
+                    {inspectorTab === 'creative' && (
+                      <>
+                    {/* Key, Energy & Loudness (LUFS / Peak) Auto Detect Display */}
+                    {(selectedProject.detectedKey || selectedProject.detectedEnergy || selectedProject.detectedLufs !== undefined) && (
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', width: '100%' }}>
+                        {selectedProject.detectedKey && (
+                          <div style={{ padding: '8px', background: 'var(--overlay-1)', borderRadius: '8px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                            Key: <strong style={{ color: 'var(--text-main)' }}>{selectedProject.detectedKey}</strong>
+                          </div>
+                        )}
+                        {selectedProject.detectedEnergy && (
+                          <div style={{ padding: '8px', background: 'var(--overlay-1)', borderRadius: '8px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                            Energy: <strong style={{ color: 'var(--text-main)' }}>{selectedProject.detectedEnergy}</strong>
+                          </div>
+                        )}
+                        {selectedProject.detectedLufs != null && (
+                          <div style={{ padding: '8px', background: 'var(--overlay-1)', borderRadius: '8px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                            LUFS: <strong style={{ color: 'var(--accent)' }}>{selectedProject.detectedLufs}</strong>
+                          </div>
+                        )}
+                        {selectedProject.detectedPeakDb != null && (
+                          <div style={{ padding: '8px', background: 'var(--overlay-1)', borderRadius: '8px', fontSize: '11px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                            Peak: <strong style={{ color: selectedProject.detectedPeakDb > -0.3 ? 'var(--health-red)' : 'var(--text-main)' }}>{selectedProject.detectedPeakDb} dB</strong>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Detected VST / AU Plugins */}
+                    {selectedProject.plugins && selectedProject.plugins.length > 0 && (
+                      <div style={{ width: '100%' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '6px' }}>Plugins ({selectedProject.plugins.length})</div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', maxHeight: '96px', overflowY: 'auto' }}>
+                          {selectedProject.plugins.map(plug => (
+                            <span
+                              key={plug}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => { setSearch(plug); setSelectedCollectionId('all'); }}
+                              onKeyDown={handleKeyActivate(() => { setSearch(plug); setSelectedCollectionId('all'); })}
+                              title={`Filter projects using ${plug}`}
+                              style={{ fontSize: '10px', padding: '2px 7px', background: 'var(--overlay-1)', border: '1px solid var(--glass-border)', borderRadius: '10px', cursor: 'pointer', color: 'var(--text-main)' }}
+                            >
+                              {plug}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Notes */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Notes (Markdown)</div>
-                        <div style={{ display: 'flex', gap: '4px' }}>
-                          <Button variant="ghost" size="icon" style={{ width: 26, height: 26 }} aria-label="Edit Notes" onClick={() => setIsEditingNotes(!isEditingNotes)}>
-                            <AnimatePresence mode="popLayout" initial={false}>
-                              <motion.span
-                                key={isEditingNotes ? 'done' : 'edit'}
-                                initial={{ scale: 0.25, opacity: 0, filter: 'blur(4px)' }}
-                                animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
-                                exit={{ scale: 0.25, opacity: 0, filter: 'blur(4px)' }}
-                                transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
-                                style={{ display: 'inline-flex', alignItems: 'center' }}
-                              >
-                                {isEditingNotes ? <Check size={14} color="var(--health-green)" /> : <Edit3 size={14} />}
-                              </motion.span>
-                            </AnimatePresence>
-                          </Button>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>Notes (Markdown)</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <div
+                            style={{
+                              display: 'inline-flex',
+                              background: 'var(--overlay-1)',
+                              border: '1px solid var(--panel-border)',
+                              borderRadius: '7px',
+                              padding: '2px',
+                              gap: '2px',
+                            }}
+                          >
+                            <button
+                              type="button"
+                              aria-label="Write Markdown Notes"
+                              onClick={() => setIsEditingNotes(true)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                padding: '2px 7px',
+                                borderRadius: '5px',
+                                border: 'none',
+                                cursor: 'pointer',
+                                background: isEditingNotes ? 'var(--accent)' : 'transparent',
+                                color: isEditingNotes ? 'var(--btn-primary-fg, #040910)' : 'var(--text-muted)',
+                              }}
+                            >
+                              <Edit3 size={11} /> Write
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Preview Markdown Notes"
+                              onClick={() => setIsEditingNotes(false)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                padding: '2px 7px',
+                                borderRadius: '5px',
+                                border: 'none',
+                                cursor: 'pointer',
+                                background: !isEditingNotes ? 'var(--accent)' : 'transparent',
+                                color: !isEditingNotes ? 'var(--btn-primary-fg, #040910)' : 'var(--text-muted)',
+                              }}
+                            >
+                              <Eye size={11} /> Preview
+                            </button>
+                          </div>
                           <Button variant="ghost" size="icon" style={{ width: 26, height: 26 }} aria-label="Open Notes Window" onClick={openNotesWindow} title="Pop out notes">
                             <LayoutPanelLeft size={14} />
                           </Button>
                         </div>
                       </div>
+
                       {isEditingNotes ? (
-                        <textarea
-                          className="note-input"
-                          placeholder="Support markdown..."
-                          value={selectedDbInfo?.notes || ''}
-                          onChange={(e) => updateNotes(selectedProject.id, e.target.value)}
-                          style={{ minHeight: '120px' }}
-                          autoFocus
-                        />
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                          {/* Markdown Formatting Toolbar */}
+                          <div
+                            className="markdown-toolbar"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              flexWrap: 'wrap',
+                              padding: '4px 6px',
+                              borderRadius: '8px',
+                              background: 'var(--overlay-1)',
+                              border: '1px solid var(--panel-border)',
+                            }}
+                          >
+                            {[
+                              { icon: <Heading2 size={13} />, label: 'Heading', action: () => insertMarkdownSyntax(selectedProject.id, '## ', '', 'Section') },
+                              { icon: <Bold size={13} />, label: 'Bold', action: () => insertMarkdownSyntax(selectedProject.id, '**', '**', 'bold text') },
+                              { icon: <Italic size={13} />, label: 'Italic', action: () => insertMarkdownSyntax(selectedProject.id, '_', '_', 'italic text') },
+                              { icon: <List size={13} />, label: 'Bullet List', action: () => insertMarkdownSyntax(selectedProject.id, '- ', '', 'List item') },
+                              { icon: <ListChecks size={13} />, label: 'Checklist', action: () => insertMarkdownSyntax(selectedProject.id, '- [ ] ', '', 'Mix task') },
+                              { icon: <Code size={13} />, label: 'Code', action: () => insertMarkdownSyntax(selectedProject.id, '`', '`', 'code') },
+                              { icon: <Quote size={13} />, label: 'Quote', action: () => insertMarkdownSyntax(selectedProject.id, '> ', '', 'Note') },
+                            ].map((tool) => (
+                              <button
+                                key={tool.label}
+                                type="button"
+                                title={tool.label}
+                                aria-label={`Insert ${tool.label}`}
+                                onClick={tool.action}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 24,
+                                  height: 24,
+                                  borderRadius: '6px',
+                                  border: 'none',
+                                  background: 'transparent',
+                                  color: 'var(--text-muted)',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {tool.icon}
+                              </button>
+                            ))}
+                          </div>
+                          <textarea
+                            ref={notesTextareaRef}
+                            className="note-input"
+                            placeholder="Write Markdown notes... (e.g. ## Mix Notes, **bold**, - [ ] tighten sub)"
+                            value={selectedDbInfo?.notes || ''}
+                            onChange={(e) => updateNotes(selectedProject.id, e.target.value)}
+                            style={{ minHeight: '140px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '12px' }}
+                            autoFocus
+                          />
+                        </div>
                       ) : (
                         <div
                           className="note-input"
                           style={{ minHeight: '120px', cursor: 'text', overflowY: 'auto' }}
-                          onClick={() => setIsEditingNotes(true)}
+                          onClick={(e) => {
+                            if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+                            setIsEditingNotes(true);
+                          }}
                         >
                           {selectedDbInfo?.notes ? (
-                            <div className="markdown-body" style={{ fontSize: '13px' }}>
-                              <ReactMarkdown remarkPlugins={[remarkGfm]}>{selectedDbInfo.notes}</ReactMarkdown>
+                            <div className="markdown-body">
+                              <ReactMarkdown
+                                remarkPlugins={[remarkGfm]}
+                                components={{
+                                  input: ({ node, ...props }) => {
+                                    if (props.type === 'checkbox') {
+                                      const lineNum = node?.position?.start?.line;
+                                      return (
+                                        <input
+                                          type="checkbox"
+                                          className="md-checkbox"
+                                          checked={!!props.checked}
+                                          onChange={(e) => {
+                                            e.stopPropagation();
+                                            toggleMarkdownCheckboxAtLine(selectedProject.id, lineNum);
+                                          }}
+                                          onClick={(e) => e.stopPropagation()}
+                                        />
+                                      );
+                                    }
+                                    return <input {...props} />;
+                                  },
+                                }}
+                              >
+                                {selectedDbInfo.notes}
+                              </ReactMarkdown>
                             </div>
                           ) : (
-                            <span style={{ color: 'var(--text-muted)' }}>Click to add markdown notes...</span>
+                            <span style={{ color: 'var(--text-muted)' }}>Click to add Markdown notes (headings, **bold**, lists, - [ ] checklists)...</span>
                           )}
                         </div>
                       )}
@@ -1630,7 +2241,11 @@ function App() {
                         </div>
                       )}
                     </div>
+                      </>
+                    )}
 
+                    {inspectorTab === 'versions' && (
+                      <>
                     {/* Milestones */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1803,6 +2418,8 @@ function App() {
                     >
                       Reveal in Finder
                     </Button>
+                      </>
+                    )}
 
                   </div>
                 </div>
@@ -2030,6 +2647,24 @@ function App() {
           </Suspense>
         )}
       </AnimatePresence>
+      {isQuickSearchOpen && (
+        <Suspense fallback={null}>
+          <QuickSearchModal
+            open={isQuickSearchOpen}
+            onClose={() => setIsQuickSearchOpen(false)}
+            projects={projects}
+            dbData={dbData}
+            currentAudio={currentAudio}
+            isPlaying={isPlaying}
+            isAudioLoading={isAudioLoading}
+            privacyMode={privacyMode}
+            getProjectBounces={getProjectBounces}
+            onSelectProject={handleProjectSelect}
+            onTogglePlay={togglePlay}
+            onApplyToMainSearch={handleSearchChange}
+          />
+        </Suspense>
+      )}
       <audio ref={compareAudioRef} style={{ display: 'none' }} />
     </div>
   );

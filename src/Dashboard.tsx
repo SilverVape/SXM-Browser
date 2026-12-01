@@ -5,6 +5,7 @@ import { Trophy, Flame, Library, Play, CheckCircle, Image as ImageIcon, Camera, 
 import { motion } from 'framer-motion';
 import { Button } from "@/components/ui/button";
 import type { Project, DbData, ProjectFile, ArtistProfile } from './App';
+import { normalizeStage } from './types/production';
 
 interface DashboardProps {
   projects: Project[];
@@ -102,7 +103,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
     let totalSessions = 0;
 
     projects.forEach(p => {
-      if (dbData.projects[p.id]?.status === 'Done') doneCount++;
+      if (normalizeStage(dbData.projects[p.id]?.status) === 'Released') doneCount++;
 
       const key = dbData.projects[p.id]?.key || p.detectedKey;
       if (key) keyCounts[key] = (keyCounts[key] || 0) + 1;
@@ -129,8 +130,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ projects, dbData, onProjec
     return { activityData: calendarData, currentStreak, longestStreak, analytics };
   }, [projects, dbData.projects]);
 
-  const activeProjects = projects.filter(p => dbData.projects[p.id]?.status === 'Active');
-  const doneProjects = projects.filter(p => dbData.projects[p.id]?.status === 'Done');
+  const activeProjects = projects.filter(p => {
+    const s = normalizeStage(dbData.projects[p.id]?.status);
+    return s === 'Arrangement' || s === 'Mixing' || s === 'Mastering';
+  });
+  const doneProjects = projects.filter(p => normalizeStage(dbData.projects[p.id]?.status) === 'Released');
 
   const theme = {
     light: [
