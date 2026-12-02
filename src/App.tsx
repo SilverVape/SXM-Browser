@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
-import { Search, FolderOpen, Folder, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network, Loader2, ArrowUpDown, GripVertical, X, HardDrive, Columns3, CheckSquare, Clock, Trash2, Bold, Italic, Heading2, List, ListChecks, Code, Quote, Eye, Headphones, MessageSquarePlus } from 'lucide-react';
+import { Search, FolderOpen, Folder, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network, Loader2, ArrowUpDown, GripVertical, X, HardDrive, Columns3, CheckSquare, Clock, Trash2, Bold, Italic, Heading2, List, ListChecks, Code, Quote, Eye, Headphones, MessageSquarePlus, Pin, Timer, Square, Dices, Sliders, AlertTriangle } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import WaveSurfer from 'wavesurfer.js';
@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { usePlayerTimeStore } from './store';
+import { ReadinessRing } from './components/ReadinessRing';
 import {
   PRODUCTION_STAGES,
   STAGE_META,
@@ -15,6 +16,9 @@ import {
   TASK_TEMPLATES,
   normalizeStage,
   getNextStage,
+  scoreBounceFilename,
+  formatDurationHours,
+  computeReadinessScore,
   type ProductionStage,
   type TrackPriority,
   type TrackTask,
@@ -26,6 +30,8 @@ const ProjectGraph = lazy(() => import('./components/ProjectGraph').then(m => ({
 const KanbanBoard = lazy(() => import('./components/KanbanBoard').then(m => ({ default: m.KanbanBoard })));
 const QuickSearchModal = lazy(() => import('./components/QuickSearchModal').then(m => ({ default: m.QuickSearchModal })));
 const ListeningRoom = lazy(() => import('./components/ListeningRoom').then(m => ({ default: m.ListeningRoom })));
+const ReleaseBuilder = lazy(() => import('./components/ReleaseBuilder').then(m => ({ default: m.ReleaseBuilder })));
+const DemoRouletteModal = lazy(() => import('./components/DemoRouletteModal').then(m => ({ default: m.DemoRouletteModal })));
 
 const formatClockTime = (seconds: number) => {
   if (isNaN(seconds) || seconds < 0) return '0:00';
@@ -100,13 +106,15 @@ export interface Project {
   projectFiles: ProjectFile[];
 }
 
-interface Collection {
+export interface Collection {
   id: string;
   name: string;
   type: 'ep' | 'album' | 'playlist';
   projects: string[];
   status?: string;
   lastModified?: number;
+  releaseDate?: string;
+  coverImage?: string;
 }
 
 export interface AudioMarker {
@@ -118,6 +126,7 @@ export interface CompareABState {
   milestoneAudioPath: string;
   milestoneName: string;
   activeTrack: 'A' | 'B';
+  gainDb?: number;
 }
 
 export interface DbData {
@@ -126,6 +135,7 @@ export interface DbData {
   autoPlayAudio?: boolean;
   sampleVaultPath?: string;
   theme?: string;
+  wipLimit?: number;
   collections?: Collection[];
   artistProfile?: ArtistProfile;
   projects: Record<string, {
@@ -141,8 +151,12 @@ export interface DbData {
     key?: string;
     energy?: 'Low' | 'Medium' | 'High';
     linkedAudio?: { name: string; path: string };
+    pinnedBouncePath?: string;
     priority?: TrackPriority;
     tasks?: TrackTask[];
+    timeSpentSeconds?: number;
+    timeGoalSeconds?: number;
+    referenceTrack?: { name: string; path: string; trimDb?: number };
   }>;
 }
 
@@ -182,6 +196,12 @@ function App() {
   const [newTaskText, setNewTaskText] = useState('');
   const [attachTaskTimestamp, setAttachTaskTimestamp] = useState(false);
   const [isQuickSearchOpen, setIsQuickSearchOpen] = useState(false);
+  const [isRouletteOpen, setIsRouletteOpen] = useState(false);
+  const [activeTimer, setActiveTimer] = useState<{ projectId: string; startedAt: number; elapsedSec: number } | null>(null);
+  const [exitBreadcrumb, setExitBreadcrumb] = useState<{ projectId: string; sessionSec: number; text: string } | null>(null);
+  const [wipWarning, setWipWarning] = useState<string | null>(null);
+  const [collectionViewMode, setCollectionViewMode] = useState<'release' | 'table'>('release');
+  const [refAutoMatch, setRefAutoMatch] = useState(true);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const notesTextareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -355,7 +375,9 @@ function App() {
           compareAudioRef.current.play().catch(console.error);
         }
       }
-      compareAudioRef.current.volume = compareAB.activeTrack === 'B' ? volume : 0;
+      const gainScale = compareAB.gainDb ? Math.pow(10, compareAB.gainDb / 20) : 1;
+      const bVol = Math.min(1, Math.max(0.02, volume * gainScale));
+      compareAudioRef.current.volume = compareAB.activeTrack === 'B' ? bVol : 0;
       if (wavesurfer.current) {
         wavesurfer.current.setVolume(compareAB.activeTrack === 'A' ? volume : 0);
       }
@@ -369,6 +391,17 @@ function App() {
       }
     }
   }, [compareAB, volume, isPlaying]);
+
+  // Studio Session Timer tick (#7)
+  useEffect(() => {
+    if (!activeTimer) return;
+    const interval = setInterval(() => {
+      setActiveTimer((prev) =>
+        prev ? { ...prev, elapsedSec: Math.max(0, Math.floor((Date.now() - prev.startedAt) / 1000)) } : null
+      );
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [activeTimer?.projectId, activeTimer?.startedAt]);
 
 
 
@@ -486,17 +519,20 @@ function App() {
 
     saveDb({ ...dbData, collections });
   };
-  const updateCollectionStatus = (collectionId: string, status: string) => {
+  const updateCollection = (collectionId: string, patch: Partial<Collection>) => {
     const collections = [...(dbData.collections || [])];
     const colIndex = collections.findIndex(c => c.id === collectionId);
     if (colIndex === -1) return;
-
     collections[colIndex] = {
       ...collections[colIndex],
-      status,
-      lastModified: Date.now()
+      ...patch,
+      lastModified: Date.now(),
     };
     saveDb({ ...dbData, collections });
+  };
+
+  const updateCollectionStatus = (collectionId: string, status: string) => {
+    updateCollection(collectionId, { status });
   };
 
   const updateArtistProfile = (profile: ArtistProfile) => {
@@ -506,8 +542,153 @@ function App() {
 
   const setProjectStage = (id: string, stage: ProductionStage) => {
     const current = dbData.projects[id] || { notes: '', heart: false, active: false, hidden: false, status: 'Idea', colorTag: '' };
+    const prevStage = normalizeStage(current.status);
+    const activeStages: ProductionStage[] = ['Arrangement', 'Mixing', 'Mastering'];
+    const wipCap = dbData.wipLimit ?? 5;
+
+    if (activeStages.includes(stage) && !activeStages.includes(prevStage)) {
+      const currentActiveCount = projects.filter((p) => {
+        if (p.id === id) return false;
+        return activeStages.includes(normalizeStage(dbData.projects[p.id]?.status));
+      }).length;
+      if (currentActiveCount + 1 > wipCap) {
+        setWipWarning(
+          `Focus Cap reached: ${currentActiveCount + 1}/${wipCap} active tracks in flight. Finish or archive one to keep momentum!`
+        );
+      }
+    }
+
     const newData = { ...dbData, projects: { ...dbData.projects, [id]: { ...current, status: stage } } };
     saveDb(newData);
+  };
+
+  // Song Time Tracker & Studio Session Timer (#7)
+  const startTrackTimer = (projectId: string) => {
+    if (activeTimer?.projectId === projectId) return;
+    if (activeTimer) {
+      // Flush previous timer silently before switching
+      const prevCur = dbData.projects[activeTimer.projectId] || { notes: '', heart: false, active: false, hidden: false, status: 'Idea', colorTag: '' };
+      const flushedSec = (prevCur.timeSpentSeconds || 0) + activeTimer.elapsedSec;
+      saveDb({
+        ...dbData,
+        projects: { ...dbData.projects, [activeTimer.projectId]: { ...prevCur, timeSpentSeconds: flushedSec } },
+      });
+    }
+    setActiveTimer({ projectId, startedAt: Date.now(), elapsedSec: 0 });
+  };
+
+  const stopTrackTimer = () => {
+    if (!activeTimer) return;
+    const { projectId, elapsedSec } = activeTimer;
+    const sessionSec = Math.max(1, elapsedSec);
+    const current = dbData.projects[projectId] || { notes: '', heart: false, active: false, hidden: false, status: 'Idea', colorTag: '' };
+    saveDb({
+      ...dbData,
+      projects: {
+        ...dbData.projects,
+        [projectId]: { ...current, timeSpentSeconds: (current.timeSpentSeconds || 0) + sessionSec },
+      },
+    });
+    setActiveTimer(null);
+    setExitBreadcrumb({ projectId, sessionSec, text: '' });
+  };
+
+  const submitExitBreadcrumb = () => {
+    if (!exitBreadcrumb) return;
+    const note = exitBreadcrumb.text.trim();
+    if (note) {
+      const current = dbData.projects[exitBreadcrumb.projectId] || { notes: '', heart: false, active: false, hidden: false, status: 'Idea', colorTag: '' };
+      const newTask: TrackTask = {
+        id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        text: `Next session: ${note}`,
+        done: false,
+        createdAt: Date.now(),
+      };
+      saveDb({
+        ...dbData,
+        projects: {
+          ...dbData.projects,
+          [exitBreadcrumb.projectId]: { ...current, tasks: [newTask, ...(current.tasks || [])] },
+        },
+      });
+    }
+    setExitBreadcrumb(null);
+  };
+
+  // Pin Primary Bounce (#8)
+  const pinProjectBounce = (projectId: string, bouncePath: string) => {
+    const current = dbData.projects[projectId] || { notes: '', heart: false, active: false, hidden: false, status: 'Idea', colorTag: '' };
+    const nextPinned = current.pinnedBouncePath === bouncePath ? undefined : bouncePath;
+    saveDb({
+      ...dbData,
+      projects: { ...dbData.projects, [projectId]: { ...current, pinnedBouncePath: nextPinned } },
+    });
+  };
+
+  // Loudness-Matched Reference Track A/B (#9)
+  const handleSelectReferenceTrack = async (projectId: string) => {
+    if (!api?.selectAudioFile) return;
+    const filePath = await api.selectAudioFile();
+    if (!filePath) return;
+    const fileName = filePath.split(/[\\/]/).pop() || filePath;
+    const current = dbData.projects[projectId] || { notes: '', heart: false, active: false, hidden: false, status: 'Idea', colorTag: '' };
+    saveDb({
+      ...dbData,
+      projects: {
+        ...dbData.projects,
+        [projectId]: { ...current, referenceTrack: { name: fileName, path: filePath, trimDb: current.referenceTrack?.trimDb ?? -3 } },
+      },
+    });
+  };
+
+  const updateReferenceTrimDb = (projectId: string, trimDb: number) => {
+    const current = dbData.projects[projectId];
+    if (!current?.referenceTrack) return;
+    saveDb({
+      ...dbData,
+      projects: {
+        ...dbData.projects,
+        [projectId]: { ...current, referenceTrack: { ...current.referenceTrack, trimDb } },
+      },
+    });
+    if (compareAB && compareAB.milestoneAudioPath === current.referenceTrack.path) {
+      setCompareAB({ ...compareAB, gainDb: trimDb });
+    }
+  };
+
+  const toggleReferenceAB = (project: Project) => {
+    const ref = dbData.projects[project.id]?.referenceTrack;
+    if (!ref) return;
+    if (compareAB && compareAB.milestoneAudioPath === ref.path) {
+      setCompareAB({ ...compareAB, activeTrack: compareAB.activeTrack === 'A' ? 'B' : 'A' });
+      return;
+    }
+    const autoGainDb =
+      refAutoMatch && typeof project.detectedLufs === 'number'
+        ? Math.max(-12, Math.min(6, Math.round((project.detectedLufs - -9) * 10) / 10))
+        : ref.trimDb ?? 0;
+    setCompareAB({
+      milestoneAudioPath: ref.path,
+      milestoneName: `Ref: ${ref.name}`,
+      activeTrack: 'B',
+      gainDb: autoGainDb,
+    });
+  };
+
+  // Demo Roulette triage helpers (#11)
+  const reviveProject = (projectId: string) => {
+    const current = dbData.projects[projectId] || { notes: '', heart: false, active: false, hidden: false, status: 'Idea', colorTag: '' };
+    saveDb({
+      ...dbData,
+      projects: {
+        ...dbData.projects,
+        [projectId]: { ...current, status: 'Arrangement', heart: true, priority: current.priority && current.priority !== 'none' ? current.priority : 'high' },
+      },
+    });
+  };
+
+  const archiveProject = (projectId: string) => {
+    setProjectStage(projectId, 'Archived');
   };
 
   const toggleStatus = (id: string) => {
@@ -712,7 +893,10 @@ function App() {
 
   const launchAbleton = (e: React.MouseEvent, path: string, projectId?: string) => {
     e.stopPropagation();
-    if (projectId) incrementProjectStat(projectId, 'opens');
+    if (projectId) {
+      incrementProjectStat(projectId, 'opens');
+      startTrackTimer(projectId);
+    }
     // Assuming we launch the .als/.flp file directly
     if (api) api.launchAbleton(path);
   };
@@ -882,13 +1066,28 @@ function App() {
     });
   }, [projects, search, dbData.projects, dbData.collections, filterStatus, smartFilter, hideDone, selectedCollectionId, sortBy, sortDir]);
 
+  // Smart Bounce Ranking + Pinned Primary Bounce (#8)
   const getProjectBounces = (project: Project) => {
-    const linked = dbData.projects[project.id]?.linkedAudio;
+    const info = dbData.projects[project.id];
+    const linked = info?.linkedAudio;
+    const pinnedPath = info?.pinnedBouncePath;
     const list = project.wavFiles ? [...project.wavFiles] : [];
     if (linked && !list.some(w => w.path === linked.path)) {
       list.unshift({ name: linked.name, path: linked.path, created: Date.now() });
     }
-    return list;
+    return list.sort((a, b) => {
+      if (pinnedPath) {
+        if (a.path === pinnedPath && b.path !== pinnedPath) return -1;
+        if (b.path === pinnedPath && a.path !== pinnedPath) return 1;
+      }
+      if (linked) {
+        if (a.path === linked.path && b.path !== linked.path) return -1;
+        if (b.path === linked.path && a.path !== linked.path) return 1;
+      }
+      const scoreDiff = scoreBounceFilename(b.name) - scoreBounceFilename(a.name);
+      if (scoreDiff !== 0) return scoreDiff;
+      return (b.created || 0) - (a.created || 0);
+    });
   };
 
   const handleLinkBounce = async (projectId: string) => {
@@ -1158,6 +1357,54 @@ function App() {
             </Button>
           </div>
           <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+            {activeTimer && (() => {
+              const timerProj = projects.find(p => p.id === activeTimer.projectId);
+              return (
+                <div
+                  aria-label="Active Studio Timer"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    background: 'color-mix(in srgb, var(--accent) 16%, var(--overlay-1))',
+                    border: '1px solid var(--accent)',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: 'var(--text-main)',
+                  }}
+                >
+                  <Timer size={13} color="var(--accent)" />
+                  <span style={{ maxWidth: '120px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {timerProj?.name || 'Session'}
+                  </span>
+                  <span style={{ color: 'var(--accent)', fontVariantNumeric: 'tabular-nums' }}>
+                    {formatClockTime(activeTimer.elapsedSec)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Stop Studio Timer"
+                    onClick={stopTrackTimer}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '3px',
+                      background: 'var(--accent)',
+                      color: 'var(--btn-primary-fg, #040910)',
+                      border: 'none',
+                      borderRadius: '999px',
+                      padding: '2px 8px',
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Square size={9} fill="currentColor" /> Stop
+                  </button>
+                </div>
+              );
+            })()}
             <Button variant="secondary" onClick={() => setIsSettingsOpen(true)}>
               <Settings size={16} /> Settings
             </Button>
@@ -1230,6 +1477,18 @@ function App() {
             >
               <Headphones size={18} />
               <span>Listening Room</span>
+            </div>
+
+            <div
+              role="button"
+              tabIndex={0}
+              className="collection-item"
+              onClick={() => setIsRouletteOpen(true)}
+              onKeyDown={handleKeyActivate(() => setIsRouletteOpen(true))}
+              style={{ marginTop: '8px' }}
+            >
+              <Dices size={18} />
+              <span>Demo Roulette</span>
             </div>
 
             <div
@@ -1358,6 +1617,89 @@ function App() {
           </div>
 
           <div className="main-content" style={{ overflowY: selectedCollectionId === 'dashboard' ? 'auto' : 'hidden' }}>
+            {wipWarning && (
+              <div
+                role="status"
+                aria-label="WIP Limit Banner"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  padding: '8px 14px',
+                  marginBottom: '10px',
+                  borderRadius: '10px',
+                  background: 'rgba(249, 115, 22, 0.14)',
+                  border: '1px solid rgba(249, 115, 22, 0.45)',
+                  color: 'var(--text-main)',
+                  fontSize: '12px',
+                  flexShrink: 0,
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertTriangle size={14} color="#f97316" /> {wipWarning}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Dismiss WIP warning"
+                  onClick={() => setWipWarning(null)}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}
+                >
+                  Keep Going ×
+                </button>
+              </div>
+            )}
+            {exitBreadcrumb && (
+              <div
+                role="dialog"
+                aria-label="Session Exit Breadcrumb"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  flexWrap: 'wrap',
+                  padding: '9px 14px',
+                  marginBottom: '10px',
+                  borderRadius: '10px',
+                  background: 'color-mix(in srgb, var(--accent) 12%, var(--bg-panel))',
+                  border: '1px solid var(--accent)',
+                  fontSize: '12px',
+                  flexShrink: 0,
+                }}
+              >
+                <span style={{ fontWeight: 700, color: 'var(--accent)' }}>
+                  Session logged ({formatDurationHours(exitBreadcrumb.sessionSec)}) — Leave a breadcrumb:
+                </span>
+                <input
+                  type="text"
+                  autoFocus
+                  aria-label="Next session breadcrumb"
+                  placeholder="What's the very next thing to fix tomorrow?"
+                  value={exitBreadcrumb.text}
+                  onChange={(e) => setExitBreadcrumb({ ...exitBreadcrumb, text: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') submitExitBreadcrumb();
+                    if (e.key === 'Escape') setExitBreadcrumb(null);
+                  }}
+                  style={{
+                    flex: '1 1 220px',
+                    background: 'var(--bg-panel)',
+                    border: '1px solid var(--panel-border)',
+                    borderRadius: '7px',
+                    padding: '4px 10px',
+                    color: 'var(--text-main)',
+                    fontSize: '12px',
+                    outline: 'none',
+                  }}
+                />
+                <Button type="button" className="button primary" style={{ height: '26px', fontSize: '11px', padding: '0 10px' }} onClick={submitExitBreadcrumb}>
+                  Pin Task
+                </Button>
+                <Button type="button" variant="ghost" style={{ height: '26px', fontSize: '11px', padding: '0 8px' }} onClick={() => setExitBreadcrumb(null)}>
+                  Skip
+                </Button>
+              </div>
+            )}
             {selectedCollectionId === 'dashboard' ? (
               <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><Loader2 className="animate-spin" size={24} /></div>}>
                 <Dashboard projects={projects} dbData={dbData} privacyMode={privacyMode} onProjectClick={(p) => { setSelectedCollectionId('all'); handleProjectSelect(p); }} updateArtistProfile={updateArtistProfile} />
@@ -1451,6 +1793,7 @@ function App() {
                       onOpenInDaw={(proj) => {
                         const target = proj.projectFiles?.[0]?.path || proj.path;
                         incrementProjectStat(proj.id, 'opens');
+                        startTrackTimer(proj.id);
                         if (api) api.launchAbleton(target);
                       }}
                       onSeekTo={(sec) => {
@@ -1461,6 +1804,60 @@ function App() {
                       onConvertCommentToTask={convertCommentToTask}
                     />
                   </Suspense>
+                ) : (dbData.collections || []).some(c => c.id === selectedCollectionId) && collectionViewMode === 'release' ? (
+                  (() => {
+                    const activeCol = (dbData.collections || []).find(c => c.id === selectedCollectionId)!;
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: '8px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px' }}>
+                          <button
+                            type="button"
+                            onClick={() => setCollectionViewMode('release')}
+                            style={{ fontSize: '11px', fontWeight: 600, padding: '3px 10px', borderRadius: '999px', border: '1px solid var(--accent)', background: 'color-mix(in srgb, var(--accent) 18%, transparent)', color: 'var(--accent)', cursor: 'pointer' }}
+                          >
+                            Release Builder
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCollectionViewMode('table')}
+                            style={{ fontSize: '11px', fontWeight: 600, padding: '3px 10px', borderRadius: '999px', border: '1px solid var(--panel-border)', background: 'var(--overlay-1)', color: 'var(--text-muted)', cursor: 'pointer' }}
+                          >
+                            Table View
+                          </button>
+                        </div>
+                        <div style={{ flex: 1, minHeight: 0 }}>
+                          <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><Loader2 className="animate-spin" size={24} /></div>}>
+                            <ReleaseBuilder
+                              collection={activeCol}
+                              projects={projects}
+                              allProjects={projects}
+                              dbData={dbData}
+                              currentAudio={currentAudio}
+                              isPlaying={isPlaying}
+                              isAudioLoading={isAudioLoading}
+                              privacyMode={privacyMode}
+                              getProjectBounces={getProjectBounces}
+                              onSelectProject={handleProjectSelect}
+                              onTogglePlay={togglePlay}
+                              onUpdateCollection={updateCollection}
+                              onAddTrackToCollection={(cid, pid) => {
+                                const col = (dbData.collections || []).find(c => c.id === cid);
+                                if (col && !col.projects.includes(pid)) {
+                                  updateCollection(cid, { projects: [...col.projects, pid] });
+                                }
+                              }}
+                              onRemoveTrackFromCollection={(cid, pid) => {
+                                const col = (dbData.collections || []).find(c => c.id === cid);
+                                if (col) {
+                                  updateCollection(cid, { projects: col.projects.filter(id => id !== pid) });
+                                }
+                              }}
+                            />
+                          </Suspense>
+                        </div>
+                      </div>
+                    );
+                  })()
                 ) : selectedCollectionId === 'mindmap' ? (
                   <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><Loader2 className="animate-spin" size={24} /></div>}>
                     <ProjectGraph
@@ -1774,9 +2171,23 @@ function App() {
                           </Button>
                         </div>
                       )}
-                      <Button variant="ghost" size="icon" style={{ width: 28, height: 28, flexShrink: 0 }} aria-label="Open Notes Window" onClick={openNotesWindow} title="Pop out notes">
-                        <LayoutPanelLeft size={16} />
-                      </Button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                        <ReadinessRing
+                          score={computeReadinessScore({
+                            hasBounce: getProjectBounces(selectedProject).length > 0,
+                            bpm: selectedProject.bpm,
+                            key: selectedDbInfo?.key || selectedProject.detectedKey,
+                            stage: normalizeStage(selectedDbInfo?.status),
+                            tasks: selectedDbInfo?.tasks,
+                            lufs: selectedProject.detectedLufs,
+                            hasVisualOrNotes: !!(selectedProject.moodboardImages?.length || selectedDbInfo?.notes?.trim()),
+                          })}
+                          size={34}
+                        />
+                        <Button variant="ghost" size="icon" style={{ width: 28, height: 28, flexShrink: 0 }} aria-label="Open Notes Window" onClick={openNotesWindow} title="Pop out notes">
+                          <LayoutPanelLeft size={16} />
+                        </Button>
+                      </div>
                     </div>
                     <div className={selectedDbInfo?.hidden || privacyMode ? 'privacy-blur' : ''} style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{selectedProject.topFolder}</div>
                     {selectedProject.tags && selectedProject.tags.length > 0 && (
@@ -1876,18 +2287,38 @@ function App() {
                         const activeBounce = isCurrentProjectAudio && currentAudio ? currentAudio : bounces[0];
                         return (
                           <>
-                            <select
-                              className="collection-select"
-                              style={{ width: '100%', padding: '8px 10px', fontSize: '13px', marginBottom: '4px' }}
-                              onChange={(e) => {
-                                togglePlay(e.target.value, e.target.options[e.target.selectedIndex].text, selectedProject.id);
-                              }}
-                              value={activeBounce.path}
-                            >
-                              {bounces.map((w, i) => (
-                                <option key={i} value={w.path}>{w.name}</option>
-                              ))}
-                            </select>
+                            <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '4px' }}>
+                              <select
+                                className="collection-select"
+                                style={{ flex: 1, minWidth: 0, padding: '8px 10px', fontSize: '13px' }}
+                                onChange={(e) => {
+                                  togglePlay(e.target.value, e.target.options[e.target.selectedIndex].text, selectedProject.id);
+                                }}
+                                value={activeBounce.path}
+                              >
+                                {bounces.map((w, i) => (
+                                  <option key={i} value={w.path}>
+                                    {selectedDbInfo?.pinnedBouncePath === w.path ? '📌 ' : ''}{w.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <Button
+                                variant="secondary"
+                                size="icon"
+                                aria-label="Pin primary bounce"
+                                title={selectedDbInfo?.pinnedBouncePath === activeBounce.path ? 'Unpin primary bounce' : 'Pin as primary bounce'}
+                                onClick={() => pinProjectBounce(selectedProject.id, activeBounce.path)}
+                                style={{
+                                  width: 34,
+                                  height: 34,
+                                  flexShrink: 0,
+                                  borderColor: selectedDbInfo?.pinnedBouncePath === activeBounce.path ? 'var(--accent)' : undefined,
+                                  color: selectedDbInfo?.pinnedBouncePath === activeBounce.path ? 'var(--accent)' : undefined,
+                                }}
+                              >
+                                <Pin size={14} />
+                              </Button>
+                            </div>
                             <div style={{ display: 'flex', gap: '8px' }}>
                               <Button
                                 className="button primary"
@@ -1936,6 +2367,50 @@ function App() {
                         );
                       })()}
                     </div>
+
+                    {/* Studio Time Tracker (#7) */}
+                    {(() => {
+                      const isThisTimerActive = activeTimer?.projectId === selectedProject.id;
+                      const savedSec = selectedDbInfo?.timeSpentSeconds || 0;
+                      const liveSec = savedSec + (isThisTimerActive ? activeTimer.elapsedSec : 0);
+                      const goalSec = selectedDbInfo?.timeGoalSeconds || 36000;
+                      const pct = Math.min(100, Math.round((liveSec / goalSec) * 100));
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 12px', borderRadius: '10px', background: 'var(--overlay-1)', border: '1px solid var(--panel-border)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                              <Timer size={13} color="var(--accent)" />
+                              Time Invested: {formatDurationHours(liveSec)}
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              aria-label={isThisTimerActive ? 'Stop Track Timer' : 'Start Track Timer'}
+                              className={`button ${isThisTimerActive ? 'primary' : ''}`}
+                              style={{ height: '24px', fontSize: '11px', padding: '0 9px', gap: '4px' }}
+                              onClick={() => (isThisTimerActive ? stopTrackTimer() : startTrackTimer(selectedProject.id))}
+                            >
+                              {isThisTimerActive ? (
+                                <>
+                                  <Square size={10} fill="currentColor" /> Stop ({formatClockTime(activeTimer.elapsedSec)})
+                                </>
+                              ) : (
+                                <>
+                                  <Play size={10} fill="currentColor" /> Start Session
+                                </>
+                              )}
+                            </Button>
+                          </div>
+                          <div style={{ height: 5, borderRadius: 999, background: 'var(--overlay-2)', overflow: 'hidden' }}>
+                            <div style={{ height: '100%', width: `${pct}%`, background: 'var(--accent)', transition: 'width 200ms var(--ease-out)' }} />
+                          </div>
+                          <div style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between' }}>
+                            <span>Goal: {Math.round(goalSec / 3600)}h</span>
+                            <span>{pct}% of target</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Actionable Tasks & Mix Checklist (Jira for Producers) */}
                     {(() => {
@@ -2361,6 +2836,77 @@ function App() {
 
                     {inspectorTab === 'versions' && (
                       <>
+                    {/* Loudness-Matched Reference Track A/B (#9) */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', borderRadius: '10px', background: 'var(--overlay-1)', border: '1px solid var(--panel-border)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <Sliders size={13} color="var(--accent)" /> Reference Track A/B
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label="Load Reference Track"
+                          style={{ padding: '2px 8px', fontSize: '11px', height: '22px' }}
+                          onClick={() => handleSelectReferenceTrack(selectedProject.id)}
+                        >
+                          <Plus size={11} style={{ marginRight: '3px' }} /> {selectedDbInfo?.referenceTrack ? 'Change' : 'Load Ref'}
+                        </Button>
+                      </div>
+
+                      {selectedDbInfo?.referenceTrack ? (() => {
+                        const ref = selectedDbInfo.referenceTrack;
+                        const isComparingRef = compareAB?.milestoneAudioPath === ref.path;
+                        const activeSide = isComparingRef ? compareAB.activeTrack : 'A';
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            <div style={{ fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              Ref: <strong style={{ color: 'var(--text-main)' }}>{ref.name}</strong>
+                            </div>
+                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={refAutoMatch}
+                                onChange={(e) => setRefAutoMatch(e.target.checked)}
+                                style={{ accentColor: 'var(--accent)' }}
+                              />
+                              Auto Loudness Match (target -9 LUFS)
+                            </label>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                              <span>Ref Trim:</span>
+                              <input
+                                type="range"
+                                min={-12}
+                                max={6}
+                                step={0.5}
+                                value={ref.trimDb ?? -3}
+                                onChange={(e) => updateReferenceTrimDb(selectedProject.id, parseFloat(e.target.value))}
+                                style={{ flex: 1, accentColor: 'var(--accent)' }}
+                              />
+                              <span style={{ width: '40px', textAlign: 'right', color: 'var(--text-main)' }}>{ref.trimDb ?? -3} dB</span>
+                            </div>
+                            <div style={{ display: 'flex', gap: '6px' }}>
+                              <Button
+                                type="button"
+                                className={`button ${isComparingRef && activeSide === 'B' ? 'primary' : ''}`}
+                                style={{ flex: 1, fontSize: '11px', height: '28px' }}
+                                onClick={() => toggleReferenceAB(selectedProject)}
+                              >
+                                {isComparingRef ? (activeSide === 'B' ? 'Listening: B (Reference) — Switch to A' : 'Listening: A (Your Mix) — Switch to B') : 'Compare A ↔ B'}
+                              </Button>
+                              {isComparingRef && (
+                                <Button variant="ghost" size="sm" style={{ height: '28px', fontSize: '11px' }} onClick={() => setCompareAB(null)}>
+                                  Stop
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })() : (
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                          Load a commercial reference track to A/B against your mix with loudness matching.
+                        </div>
+                      )}
+                    </div>
                     {/* Milestones */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -2894,6 +3440,24 @@ function App() {
             onSelectProject={handleProjectSelect}
             onTogglePlay={togglePlay}
             onApplyToMainSearch={handleSearchChange}
+          />
+        </Suspense>
+      )}
+      {isRouletteOpen && (
+        <Suspense fallback={null}>
+          <DemoRouletteModal
+            open={isRouletteOpen}
+            onClose={() => setIsRouletteOpen(false)}
+            projects={projects}
+            dbData={dbData}
+            currentAudio={currentAudio}
+            isPlaying={isPlaying}
+            isAudioLoading={isAudioLoading}
+            privacyMode={privacyMode}
+            getProjectBounces={getProjectBounces}
+            onTogglePlay={togglePlay}
+            onReviveProject={reviveProject}
+            onArchiveProject={archiveProject}
           />
         </Suspense>
       )}

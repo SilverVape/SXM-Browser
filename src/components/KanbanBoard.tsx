@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { Play, Pause, CheckSquare, Loader2, Flag, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ReadinessRing } from './ReadinessRing';
 import type { Project, DbData, AudioState } from '../App';
 import {
   BOARD_STAGES,
   STAGE_META,
   PRIORITY_META,
   normalizeStage,
+  computeReadinessScore,
+  formatDurationHours,
   type ProductionStage,
   type TrackPriority,
 } from '../types/production';
@@ -270,6 +273,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                   const doneTasks = tasks.filter((t) => t.done).length;
                   const bounces = getProjectBounces(project);
                   const primary = bounces[0];
+                  const readiness = computeReadinessScore({
+                    hasBounce: bounces.length > 0,
+                    bpm: project.bpm,
+                    key: dbInfo?.key || project.detectedKey,
+                    stage,
+                    tasks,
+                    lufs: project.detectedLufs,
+                    hasVisualOrNotes: !!(project.moodboardImages?.length || dbInfo?.notes?.trim()),
+                  });
                   const isThisPlaying =
                     primary &&
                     (currentAudio?.projectId
@@ -337,30 +349,38 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                           </div>
                         </div>
 
-                        {primary && (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="audio-btn"
-                            style={{ width: 26, height: 26, padding: 0, flexShrink: 0 }}
-                            aria-label={`Play ${project.name}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onTogglePlay(primary.path, primary.name, project.id);
-                            }}
-                          >
-                            {isThisPlaying && isAudioLoading ? (
-                              <Loader2 className="animate-spin" size={12} />
-                            ) : isThisPlaying && isPlaying ? (
-                              <Pause size={11} fill="currentColor" />
-                            ) : (
-                              <Play size={11} fill="currentColor" style={{ marginLeft: 1 }} />
-                            )}
-                          </Button>
-                        )}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                          <ReadinessRing score={readiness} size={28} strokeWidth={2.8} />
+                          {primary && (
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="audio-btn"
+                              style={{ width: 26, height: 26, padding: 0, flexShrink: 0 }}
+                              aria-label={`Play ${project.name}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onTogglePlay(primary.path, primary.name, project.id);
+                              }}
+                            >
+                              {isThisPlaying && isAudioLoading ? (
+                                <Loader2 className="animate-spin" size={12} />
+                              ) : isThisPlaying && isPlaying ? (
+                                <Pause size={11} fill="currentColor" />
+                              ) : (
+                                <Play size={11} fill="currentColor" style={{ marginLeft: 1 }} />
+                              )}
+                            </Button>
+                          )}
+                        </div>
                       </div>
 
-                      {/* Metadata chips: Priority + BPM + Key */}
+                      {/* Metadata chips: Priority + BPM + Key + Time */}
+                      {dbInfo?.timeSpentSeconds ? (
+                        <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                          ⏱ {formatDurationHours(dbInfo.timeSpentSeconds)} logged
+                        </div>
+                      ) : null}
                       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px' }}>
                         {priority !== 'none' && (
                           <span

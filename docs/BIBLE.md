@@ -95,7 +95,8 @@ Music producers accumulate hundreds of project folders containing `.als` and `.f
 | 13 | **Multi-Theme Engine, Cyanic Ocean & UI Architecture** | [13-theming-system-and-ui-architecture.md](./features/13-theming-system-and-ui-architecture.md) | `src/themes.css`, `src/index.css`, `src/Settings.tsx` | `Shipped` |
 | 14 | **Packaging, Bundled Python Venv & Distribution** | [14-packaging-and-distribution.md](./features/14-packaging-and-distribution.md) | `package.json`, `main.cjs`, `preload.cjs` | `Shipped` |
 | 15 | **Production Pipeline, Kanban Board & Track Tasks (Jira for Producers)** | [15-production-pipeline-kanban-and-tasks.md](./features/15-production-pipeline-kanban-and-tasks.md) | `src/types/production.ts`, `src/components/KanbanBoard.tsx`, `src/components/QuickSearchModal.tsx`, `src/App.tsx` | `Phase 1 Shipped` |
-| 16 | **SoundCloud-Style Waveform Comments & Listening Room** | [16-waveform-comments-and-listening-room.md](./features/16-waveform-comments-and-listening-room.md) | `src/components/ListeningRoom.tsx`, `src/App.tsx` | `Built (PR #4)` |
+| 16 | **SoundCloud-Style Waveform Comments & Listening Room** | [16-waveform-comments-and-listening-room.md](./features/16-waveform-comments-and-listening-room.md) | `src/components/ListeningRoom.tsx`, `src/App.tsx` | `Shipped (PR #12)` |
+| 17 | **Release Builder, Studio Timer, Smart Bounces, Ref A/B, Readiness Ring & Demo Roulette** | [17-release-builder-timer-bounces-ref-roulette.md](./features/17-release-builder-timer-bounces-ref-roulette.md) | `src/components/ReleaseBuilder.tsx`, `src/components/ReadinessRing.tsx`, `src/components/DemoRouletteModal.tsx`, `src/App.tsx` | `Shipped (PR #13)` |
 
 ---
 
@@ -112,21 +113,20 @@ All product ideas, producer pain points, and upcoming phases live here. Move ide
 - [x] **Timestamped Mix Tasks & Templates**: Actionable checklist items that can stamp the live `@timestamp`, seek on click, and populate via `+ Mixdown` / `+ Release` 1-click templates.
 - [x] **Rich Markdown Notes**: Restored full Markdown typography (`h1–h4`, `strong`, `em`, `ul`/`ol`, `blockquote`, `code`/`pre`, `table`, `hr`, `del`), Write/Preview toggle, formatting toolbar, and interactive GFM task checkboxes (`- [ ]` ↔ `- [x]`).
 
-### Phase 2 — "Finish Songs, Not Hard Drive Loops" Core (`In Progress`)
+### Phase 2 — "Finish Songs, Not Hard Drive Loops" Core (`Shipped — PR #12 & PR #13`)
 - [x] **SoundCloud-Style Waveform Comments** ([#4](https://github.com/SilverVape/SXM-Browser/issues/4)): Right-click anywhere on the waveform to drop a timestamped comment pin directly on the wave; hover/click to preview & jump; 1-click convert any comment into an actionable Track Task.
 - [x] **Listening Room ("Loved & Focus" Player Mode)** ([#5](https://github.com/SilverVape/SXM-Browser/issues/5)): A dedicated, distraction-free streaming-style player interface (Spotify/SoundCloud feel for your own unreleased music) that ONLY plays your hearted/focus tracks — built for focused listening and rapid feedback without folder clutter.
-- [ ] **Visual EPs & Albums (Release Builder)** ([#6](https://github.com/SilverVape/SXM-Browser/issues/6)): Turn Collections into real visual EPs/Albums with custom cover art, drag-to-order tracklist, total runtime, BPM/Camelot flow visualizer, and per-track completion rings so you feel emotionally invested in shipping a cohesive body of work.
-- [ ] **Song Time Tracker & Studio Timer** ([#7](https://github.com/SilverVape/SXM-Browser/issues/7)): Track hours spent per song (auto-timer when launching the DAW + manual Focus/Pomodoro session timer) with a visual "Time Invested" meter (e.g., `2h 15m` logged) so you can see which songs actually have momentum and which need more hours.
-- [ ] **Smart Bounce Ranking & Pin Primary Bounce** ([#8](https://github.com/SilverVape/SXM-Browser/issues/8)): Automatically prefer `_master` / `_mix` / newest export over raw stems/recordings, plus a 1-click Pin button to lock a project's default bounce.
-- [ ] **Loudness-Matched Reference Track A/B** ([#9](https://github.com/SilverVape/SXM-Browser/issues/9)): Drop any commercial reference `.wav`/`.mp3` onto a track and toggle A/B with automatic LUFS gain-matching so louder masters don't fool your ears.
-- [ ] **Collection Sprints & Release Deadlines**: Target release dates, overall completion %, and overdue/urgent task rollups per EP/Album.
-- [ ] **Pipeline Shortcuts & Auto-Advance**: `1–6` to move stage, `T` to quick-add task at current playhead, and smart prompt to move `Mixing` → `Mastering` when all Mixdown tasks are checked off.
+- [x] **Visual EPs & Albums (Release Builder)** ([#6](https://github.com/SilverVape/SXM-Browser/issues/6)): Turn Collections into real visual EPs/Albums with custom cover art, drag-to-order tracklist, BPM/Camelot flow visualizer, target release date countdown, and per-track completion rings.
+- [x] **Song Time Tracker & Studio Timer** ([#7](https://github.com/SilverVape/SXM-Browser/issues/7)): Track hours spent per song (auto-timer when launching the DAW + manual session timer) with a visual "Time Invested" meter and Session Exit Ritual ("Leave a Breadcrumb").
+- [x] **Smart Bounce Ranking & Pin Primary Bounce** ([#8](https://github.com/SilverVape/SXM-Browser/issues/8)): Automatically prefer `_master` / `_final` / `_mix` / newest export over raw stems/recordings, plus a 1-click Pin button (`📌`) to lock a project's default bounce.
+- [x] **Loudness-Matched Reference Track A/B** ([#9](https://github.com/SilverVape/SXM-Browser/issues/9)): Drop any commercial reference `.wav`/`.mp3` onto a track and toggle A/B with automatic LUFS gain-matching (`-9 LUFS` target) and manual dB trim slider.
+- [x] **Collection Sprints & Release Deadlines** ([#6](https://github.com/SilverVape/SXM-Browser/issues/6)): Target release dates, overdue/countdown badges, and EP readiness progress bars.
 
-### Phase 3 — Finishing Psychology & Studio Collaboration (`Ideas Backlog`)
-- [ ] **Active Focus Cap (WIP Limit)**: Cap active tracks to 3–5 at a time — nudges you to finish or archive before starting yet another 8-bar loop.
-- [ ] **Finish Line Readiness Ring (0–100%)**: Visual completion score per track based on bounce presence, mixdown checklist progress, LUFS target range, and release metadata.
-- [ ] **Session Exit Ritual ("Leave a Breadcrumb")**: When stopping a session timer, a 1-line prompt ("What's the very next thing to fix tomorrow?") saves as the top pinned task so you never lose momentum between sessions.
-- [ ] **Demo Roulette / Vault Triage**: Rapid Tinder-style review of forgotten >30-day-old projects (`Revive to Focus` vs `Archive`) so great ideas don't die silently on disk.
+### Phase 3 — Finishing Psychology & Studio Collaboration (`Core Shipped — PR #13`)
+- [x] **Active Focus Cap (WIP Limit)** ([#10](https://github.com/SilverVape/SXM-Browser/issues/10)): Cap active tracks (default 5) with a gentle non-blocking Focus Cap banner when exceeding WIP.
+- [x] **Finish Line Readiness Ring (0–100%)** ([#10](https://github.com/SilverVape/SXM-Browser/issues/10)): Visual SVG completion ring per track (Inspector, Kanban cards, Release Builder) computed from bounce, BPM/Key, tasks, LUFS/stage, and art/notes.
+- [x] **Session Exit Ritual ("Leave a Breadcrumb")** ([#7](https://github.com/SilverVape/SXM-Browser/issues/7)): When stopping a session timer, a 1-line prompt pins the very next thing to fix tomorrow to the top of the track's Tasks.
+- [x] **Demo Roulette / Vault Triage** ([#11](https://github.com/SilverVape/SXM-Browser/issues/11)): Rapid Tinder-style review of forgotten >14-day-old / Idea projects (`Revive to Focus`, `Skip`, `Archive`).
 - [ ] **Stem & Export Packager**: 1-click zip bundle of Final Master + Instrumental + Acapella + BPM/Key metadata sheet + Cover Art for labels/collaborators.
 - [ ] **Quick Voice Memo Capture**: Record a 15-second hum/lyric/mix idea directly from the mic into a track's `.sxm/` folder and attach it to a task or timestamp.
 - [ ] **Plugin Dependency Audit & Search**: Filter all projects using a specific VST (e.g., "show every track using Serum or FabFilter Pro-Q 3") and flag missing plugins before opening old projects.
