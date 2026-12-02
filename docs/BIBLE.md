@@ -94,7 +94,7 @@ Music producers accumulate hundreds of project folders containing `.als` and `.f
 | 12 | **Bounce Watcher & SMTP Email Notifications** | [12-bounce-watcher-and-email-notifications.md](./features/12-bounce-watcher-and-email-notifications.md) | `mailer.cjs`, `main.cjs` | `Shipped` |
 | 13 | **Multi-Theme Engine, Cyanic Ocean & UI Architecture** | [13-theming-system-and-ui-architecture.md](./features/13-theming-system-and-ui-architecture.md) | `src/themes.css`, `src/index.css`, `src/Settings.tsx` | `Shipped` |
 | 14 | **Packaging, Bundled Python Venv & Distribution** | [14-packaging-and-distribution.md](./features/14-packaging-and-distribution.md) | `package.json`, `main.cjs`, `preload.cjs` | `Shipped` |
-| 15 | **Production Pipeline, Kanban Board & Track Tasks (Jira for Producers)** | [15-production-pipeline-kanban-and-tasks.md](./features/15-production-pipeline-kanban-and-tasks.md) | `src/types/production.ts`, `src/components/KanbanBoard.tsx`, `src/App.tsx` | `Phase 1 Built` |
+| 15 | **Production Pipeline, Kanban Board & Track Tasks (Jira for Producers)** | [15-production-pipeline-kanban-and-tasks.md](./features/15-production-pipeline-kanban-and-tasks.md) | `src/types/production.ts`, `src/components/KanbanBoard.tsx`, `src/components/QuickSearchModal.tsx`, `src/App.tsx` | `Phase 1 Shipped` |
 
 ---
 
@@ -102,7 +102,7 @@ Music producers accumulate hundreds of project folders containing `.als` and `.f
 
 All product ideas, producer pain points, and upcoming phases live here. Move ideas into `docs/features/` once they enter active design/implementation.
 
-### Phase 1 — Production Pipeline Foundation (`Built & Subagent E2E Verified`)
+### Phase 1 — Production Pipeline Foundation (`Shipped — PR #3`)
 - [x] **Play → Right Inspector Sync**: Clicking Play on any track immediately selects it and syncs the inspector.
 - [x] **6-Stage Pipeline & Priority**: `Idea` → `Arrangement` → `Mixing` → `Mastering` → `Released` → `Archived` + `Urgent` / `High` / `Medium` / `Low` / `None`.
 - [x] **Drag-and-Drop Kanban Board + Inline Search & Priority Filters**: Visual pipeline columns with inline audio playback, subtask progress bars, board search, and priority filter pills.

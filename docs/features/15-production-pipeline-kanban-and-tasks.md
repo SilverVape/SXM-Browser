@@ -1,9 +1,9 @@
 # 15 — Production Pipeline, Kanban Board & Track Tasks (Jira for Music Producers)
 
-**Status:** `Phase 1 Built & Verified (Uncommitted)`
+**Status:** `Phase 1 Shipped (PR #3 — main@5962c24)`
 **Owner:** Saksham / Antigravity
 **Created:** 2026-12-01
-**Last Updated:** 2026-12-01
+**Last Updated:** 2026-12-02
 
 ---
 
@@ -61,3 +61,4 @@ Music producers struggle to finish tracks because project browsers treat every s
 ## 6. Changelog
 - **2026-12-01**: Built and verified Phase 1 (Play → Inspector sync, 6-stage pipeline, priority, Kanban board, 3-tab inspector, timestamped mix tasks & templates).
 - **2026-12-01**: Added `QuickSearchModal` (`⌘K`), expanded full-metadata song search + Dashboard auto-switch + Clear (`×`), added Kanban Board inline search & priority filter pills, restored full `.markdown-body` typography, added Write/Preview toggle + Markdown toolbar + AST-line-based interactive GFM checkboxes. Subagent E2E QA passed 100%.
+- **2026-12-02**: Squashed and merged PR #3 into `main` (`5962c24`).
