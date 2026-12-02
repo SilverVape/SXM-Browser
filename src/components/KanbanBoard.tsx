@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Play, Pause, CheckSquare, Loader2, Flag, Search, X } from 'lucide-react';
+import { Play, Pause, CheckSquare, Loader2, Flag, Search, X, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ReadinessRing } from './ReadinessRing';
 import type { Project, DbData, AudioState } from '../App';
@@ -79,10 +79,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           justifyContent: 'space-between',
           gap: '12px',
           flexWrap: 'wrap',
-          padding: '8px 12px',
+          padding: '6px 6px 6px 14px',
           background: 'var(--overlay-1)',
-          border: '1px solid var(--panel-border)',
-          borderRadius: '12px',
+          boxShadow: 'var(--shadow-border)',
+          borderRadius: '19px',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 240px', maxWidth: '380px', position: 'relative' }}>
@@ -107,23 +107,16 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               type="button"
               aria-label="Clear board search"
               onClick={() => onSearchChange('')}
-              style={{
-                background: 'var(--overlay-2)',
-                border: 'none',
-                borderRadius: '6px',
-                padding: '3px',
-                cursor: 'pointer',
-                color: 'var(--text-muted)',
-                display: 'inline-flex',
-              }}
+              className="sx-icon-btn"
+              style={{ background: 'var(--overlay-2)', width: 20, height: 20 }}
             >
-              <X size={12} />
+              <X size={12} strokeWidth={2.25} />
             </button>
           )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginRight: '2px' }}>Priority:</span>
+          <span style={{ fontSize: '10px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', marginRight: '2px' }}>Priority</span>
           {(['all', 'urgent', 'high', 'medium', 'low'] as const).map((prio) => {
             const active = priorityFilter === prio;
             const label = prio === 'all' ? 'All' : PRIORITY_META[prio].label;
@@ -132,13 +125,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               <button
                 key={prio}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setPriorityFilter(prio)}
+                className="sx-pill"
                 style={{
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  padding: '3px 9px',
-                  borderRadius: '999px',
-                  cursor: 'pointer',
                   border: `1px solid ${active ? color : 'var(--panel-border)'}`,
                   background: active ? `color-mix(in srgb, ${color} 18%, transparent)` : 'transparent',
                   color: active ? color : 'var(--text-muted)',
@@ -148,7 +138,19 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               </button>
             );
           })}
-          <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginLeft: '6px' }}>
+          <span
+            style={{
+              fontSize: '11px',
+              fontWeight: 600,
+              color: 'var(--text-muted)',
+              marginLeft: '4px',
+              paddingLeft: '10px',
+              paddingRight: '8px',
+              borderLeft: '1px solid var(--panel-border)',
+              fontVariantNumeric: 'tabular-nums',
+              whiteSpace: 'nowrap',
+            }}
+          >
             {visibleProjects.length} {visibleProjects.length === 1 ? 'track' : 'tracks'}
           </span>
         </div>
@@ -196,8 +198,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               flexDirection: 'column',
               background: isDropTarget ? 'color-mix(in srgb, var(--accent) 8%, var(--surface))' : 'var(--overlay-1)',
               border: `1px solid ${isDropTarget ? 'var(--accent)' : 'var(--panel-border)'}`,
-              borderRadius: '14px',
-              padding: '12px',
+              borderRadius: '18px',
+              padding: '10px',
               minHeight: 0,
               transition: 'border-color 150ms var(--ease-out), background-color 150ms var(--ease-out)',
             }}
@@ -208,8 +210,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                marginBottom: '12px',
-                padding: '0 4px',
+                marginBottom: '10px',
+                padding: '2px 4px 0 6px',
+                minHeight: '22px',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -222,18 +225,25 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                     display: 'inline-block',
                   }}
                 />
-                <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-main)' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-main)' }}>
                   {stage}
                 </span>
               </div>
               <span
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  minWidth: '22px',
+                  height: '20px',
+                  padding: '0 7px',
                   fontSize: '11px',
-                  fontWeight: 600,
-                  padding: '1px 7px',
-                  borderRadius: '10px',
+                  fontWeight: 700,
+                  lineHeight: 1,
+                  borderRadius: '999px',
                   background: meta.bg,
                   color: meta.color,
+                  fontVariantNumeric: 'tabular-nums',
                 }}
               >
                 {stageProjects.length}
@@ -248,7 +258,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
-                paddingRight: '2px',
+                padding: '4px',
+                margin: '-4px',
               }}
             >
               {stageProjects.length === 0 ? (
@@ -259,7 +270,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                     textAlign: 'center',
                     padding: '24px 12px',
                     border: '1px dashed var(--panel-border)',
-                    borderRadius: '10px',
+                    borderRadius: '8px',
                     opacity: 0.7,
                   }}
                 >
@@ -303,23 +314,22 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                         setDragOverStage(null);
                       }}
                       onClick={() => onSelectProject(project)}
+                      className={`kanban-card${isSelected ? ' is-selected' : ''}`}
                       style={{
                         background: isSelected
                           ? 'color-mix(in srgb, var(--accent) 10%, var(--surface))'
                           : 'var(--surface)',
-                        border: `1px solid ${isSelected ? 'var(--accent)' : 'var(--glass-border)'}`,
-                        borderRadius: '10px',
-                        padding: '10px 12px',
+                        borderRadius: '8px',
+                        padding: '10px 10px 10px 12px',
                         cursor: 'grab',
                         opacity: draggedProjectId === project.id ? 0.5 : 1,
-                        transition: 'border-color 140ms var(--ease-out), background-color 140ms var(--ease-out)',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '8px',
                       }}
                     >
                       {/* Top row: Title + Play */}
-                      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <div
                             className={dbInfo?.hidden || privacyMode ? 'privacy-blur' : ''}
@@ -349,14 +359,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                           </div>
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                           <ReadinessRing score={readiness} size={28} strokeWidth={2.8} />
                           {primary && (
                             <Button
                               size="icon"
                               variant="ghost"
                               className="audio-btn"
-                              style={{ width: 26, height: 26, padding: 0, flexShrink: 0 }}
+                              style={{ width: 28, height: 28, padding: 0, flexShrink: 0, borderRadius: '999px', justifyContent: 'center' }}
                               aria-label={`Play ${project.name}`}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -368,7 +378,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                               ) : isThisPlaying && isPlaying ? (
                                 <Pause size={11} fill="currentColor" />
                               ) : (
-                                <Play size={11} fill="currentColor" style={{ marginLeft: 1 }} />
+                                <Play size={11} fill="currentColor" style={{ transform: 'translateX(1px)' }} />
                               )}
                             </Button>
                           )}
@@ -377,8 +387,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
                       {/* Metadata chips: Priority + BPM + Key + Time */}
                       {dbInfo?.timeSpentSeconds ? (
-                        <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                          ⏱ {formatDurationHours(dbInfo.timeSpentSeconds)} logged
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10px', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                          <Clock size={10} strokeWidth={2} /> {formatDurationHours(dbInfo.timeSpentSeconds)} logged
                         </div>
                       ) : null}
                       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px' }}>
@@ -388,9 +398,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '3px',
+                              height: '18px',
                               fontSize: '10px',
                               fontWeight: 600,
-                              padding: '1px 6px',
+                              lineHeight: 1,
+                              padding: '0 6px',
                               borderRadius: '4px',
                               background: `color-mix(in srgb, ${PRIORITY_META[priority].color} 18%, transparent)`,
                               color: PRIORITY_META[priority].color,
@@ -402,8 +414,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                         {project.bpm && (
                           <span
                             style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              height: '18px',
                               fontSize: '10px',
-                              padding: '1px 6px',
+                              lineHeight: 1,
+                              padding: '0 6px',
                               borderRadius: '4px',
                               background: 'var(--overlay-1)',
                               color: 'var(--text-muted)',
@@ -416,8 +432,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                         {(dbInfo?.key || project.detectedKey) && (
                           <span
                             style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              height: '18px',
                               fontSize: '10px',
-                              padding: '1px 6px',
+                              lineHeight: 1,
+                              padding: '0 6px',
                               borderRadius: '4px',
                               background: 'var(--overlay-1)',
                               color: 'var(--text-muted)',
@@ -435,7 +455,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                               <CheckSquare size={10} /> Tasks
                             </span>
-                            <span>
+                            <span style={{ fontVariantNumeric: 'tabular-nums' }}>
                               {doneTasks}/{tasks.length}
                             </span>
                           </div>

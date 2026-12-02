@@ -11,6 +11,8 @@ import {
   Loader2,
   Clock,
   Sparkles,
+  Check,
+  Zap,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ReadinessRing } from './ReadinessRing';
@@ -146,16 +148,15 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
     >
       {/* Visual Album / EP Hero Banner */}
       <div
+        className="sx-surface"
         style={{
           display: 'flex',
           gap: '20px',
           alignItems: 'center',
           flexWrap: 'wrap',
           padding: '20px',
-          borderRadius: '16px',
-          border: '1px solid var(--panel-border)',
-          background:
-            'radial-gradient(circle at 12% 20%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 55%), var(--overlay-1)',
+          borderRadius: '18px',
+          background: 'var(--bg-panel)',
         }}
       >
         {/* Cover Art Box */}
@@ -165,10 +166,9 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
           style={{
             width: 132,
             height: 132,
-            borderRadius: '14px',
+            borderRadius: '10px',
             overflow: 'hidden',
             flexShrink: 0,
-            border: '1px solid var(--panel-border)',
             background: 'var(--overlay-2)',
             display: 'flex',
             flexDirection: 'column',
@@ -176,15 +176,20 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
             justifyContent: 'center',
             cursor: coverCandidates.length > 0 ? 'pointer' : 'default',
             position: 'relative',
-            boxShadow: '0 12px 28px rgba(0,0,0,0.35)',
+            boxShadow: '0 12px 28px rgba(0,0,0,0.35), var(--shadow-border)',
           }}
         >
           {effectiveCover ? (
-            <img src={`file://${effectiveCover}`} alt={collection.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img
+              src={`file://${effectiveCover}`}
+              alt={collection.name}
+              className="sx-img-outline"
+              style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '10px' }}
+            />
           ) : (
             <>
               <Disc3 size={48} color="var(--accent)" style={{ opacity: 0.8 }} />
-              <span style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '6px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+              <span style={{ fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)', marginTop: '6px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                 <ImageIcon size={10} /> {collection.type.toUpperCase()}
               </span>
             </>
@@ -196,34 +201,38 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <span
               style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                height: '20px',
                 fontSize: '10px',
                 fontWeight: 700,
+                lineHeight: 1,
                 textTransform: 'uppercase',
                 letterSpacing: '0.08em',
                 color: 'var(--accent)',
                 background: 'color-mix(in srgb, var(--accent) 16%, transparent)',
-                padding: '3px 8px',
+                padding: '0 8px',
                 borderRadius: '999px',
               }}
             >
               {collection.type}
             </span>
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
               {orderedTracks.length} {orderedTracks.length === 1 ? 'track' : 'tracks'} • {stats.readyCount}/{orderedTracks.length} mastered/released
             </span>
             {stats.totalTimeSec > 0 && (
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 <Clock size={12} /> {formatDurationHours(stats.totalTimeSec)} invested
               </span>
             )}
           </div>
 
-          <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.02em' }}>
+          <div style={{ fontSize: '24px', fontWeight: 800, lineHeight: 1.2, color: 'var(--text-main)', letterSpacing: '-0.02em' }}>
             {collection.name}
           </div>
 
           {/* Target Release Date + Readiness Bar */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-muted)' }}>
               <Calendar size={13} color="var(--accent)" />
               Target Release:
@@ -232,13 +241,14 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
                 aria-label="Target Release Date"
                 value={collection.releaseDate || ''}
                 onChange={(e) => onUpdateCollection(collection.id, { releaseDate: e.target.value })}
+                className="input"
                 style={{
+                  height: '28px',
                   background: 'var(--bg-panel)',
-                  border: '1px solid var(--panel-border)',
                   borderRadius: '7px',
-                  padding: '3px 8px',
-                  color: 'var(--text-main)',
+                  padding: '0 8px',
                   fontSize: '12px',
+                  fontVariantNumeric: 'tabular-nums',
                 }}
               />
             </label>
@@ -246,12 +256,27 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
             {daysUntilRelease !== null && (
               <span
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  height: '22px',
                   fontSize: '11px',
                   fontWeight: 700,
-                  padding: '3px 9px',
+                  lineHeight: 1,
+                  padding: '0 9px',
                   borderRadius: '999px',
-                  color: daysUntilRelease < 0 ? '#ef4444' : daysUntilRelease <= 14 ? '#f97316' : '#2dd4bf',
-                  background: 'var(--overlay-2)',
+                  fontVariantNumeric: 'tabular-nums',
+                  color:
+                    daysUntilRelease < 0
+                      ? 'color-mix(in srgb, #ef4444 82%, var(--text-main))'
+                      : daysUntilRelease <= 14
+                        ? 'color-mix(in srgb, #f97316 82%, var(--text-main))'
+                        : 'color-mix(in srgb, #2dd4bf 75%, var(--text-main))',
+                  background:
+                    daysUntilRelease < 0
+                      ? 'color-mix(in srgb, #ef4444 14%, transparent)'
+                      : daysUntilRelease <= 14
+                        ? 'color-mix(in srgb, #f97316 14%, transparent)'
+                        : 'color-mix(in srgb, #2dd4bf 14%, transparent)',
                 }}
               >
                 {daysUntilRelease < 0
@@ -276,14 +301,14 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
                 }}
               />
             </div>
-            <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent)' }}>
+            <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
               {stats.avgReadiness}% Ready
             </span>
           </div>
         </div>
 
         {/* Actions */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flexShrink: 0 }}>
           <Button
             className="button primary"
             onClick={() => {
@@ -293,14 +318,14 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
                 onTogglePlay(b.path, b.name, firstPlayable.id);
               }
             }}
-            style={{ gap: '6px' }}
+            style={{ height: '34px', padding: '0 16px 0 14px', gap: '7px', justifyContent: 'center' }}
           >
-            <Play size={14} /> Play Release
+            <Play size={14} fill="currentColor" style={{ transform: 'translateX(1px)' }} /> Play Release
           </Button>
           <Button
             variant="secondary"
             onClick={() => setShowAddTrack((prev) => !prev)}
-            style={{ gap: '6px', fontSize: '12px' }}
+            style={{ height: '32px', padding: '0 14px 0 12px', gap: '6px', fontSize: '12px', justifyContent: 'center' }}
           >
             <Plus size={14} /> Add Track
           </Button>
@@ -312,7 +337,7 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
         <div
           style={{
             padding: '12px',
-            borderRadius: '12px',
+            borderRadius: '14px',
             border: '1px solid var(--accent)',
             background: 'var(--overlay-1)',
             display: 'flex',
@@ -332,14 +357,11 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
                   onAddTrackToCollection(collection.id, p.id);
                   setShowAddTrack(false);
                 }}
+                className="sx-pill"
                 style={{
-                  fontSize: '11px',
-                  padding: '4px 9px',
-                  borderRadius: '999px',
                   border: '1px solid var(--panel-border)',
                   background: 'var(--bg-panel)',
                   color: 'var(--text-main)',
-                  cursor: 'pointer',
                 }}
               >
                 + {p.name}
@@ -429,21 +451,25 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
                     setDragOverIdx(null);
                   }}
                   onClick={() => onSelectProject(track)}
+                  className="sx-surface is-hoverable"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: '12px',
-                    padding: '10px 14px',
+                    padding: '10px 12px',
                     borderRadius: '12px',
                     cursor: 'pointer',
                     background: 'var(--overlay-1)',
-                    border: `1px solid ${dragOverIdx === idx ? 'var(--accent)' : 'var(--panel-border)'}`,
+                    boxShadow:
+                      dragOverIdx === idx
+                        ? '0 0 0 1.5px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent)'
+                        : 'var(--shadow-border)',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
-                    <GripVertical size={14} color="var(--text-muted)" style={{ cursor: 'grab', flexShrink: 0 }} />
-                    <span style={{ width: '20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', textAlign: 'center' }}>
+                    <GripVertical size={14} color="var(--text-muted)" style={{ cursor: 'grab', flexShrink: 0, opacity: 0.7 }} />
+                    <span style={{ width: '20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', textAlign: 'center', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
                       {idx + 1}
                     </span>
                     <button
@@ -454,22 +480,22 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
                         e.stopPropagation();
                         if (primaryBounce) onTogglePlay(primaryBounce.path, primaryBounce.name, track.id);
                       }}
+                      className="sx-icon-btn size-28"
                       style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: '50%',
-                        border: '1px solid var(--panel-border)',
+                        border: isThisPlaying ? '1px solid var(--accent)' : '1px solid var(--panel-border)',
                         background: isThisPlaying ? 'var(--accent)' : 'var(--bg-panel)',
-                        color: isThisPlaying ? 'var(--btn-primary-fg, #040910)' : 'var(--text-main)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
+                        color: isThisPlaying ? 'var(--primary-foreground, #040910)' : 'var(--text-main)',
                         cursor: primaryBounce ? 'pointer' : 'not-allowed',
                         opacity: primaryBounce ? 1 : 0.4,
-                        flexShrink: 0,
                       }}
                     >
-                      {isThisLoading ? <Loader2 size={12} className="spin" /> : isThisPlaying ? <Pause size={12} /> : <Play size={12} />}
+                      {isThisLoading ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : isThisPlaying ? (
+                        <Pause size={12} fill="currentColor" />
+                      ) : (
+                        <Play size={12} fill="currentColor" style={{ transform: 'translateX(1px)' }} />
+                      )}
                     </button>
 
                     <div style={{ minWidth: 0, flex: 1 }}>
@@ -486,14 +512,18 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
                       >
                         {track.name}
                       </div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        {track.bpm && <span>{track.bpm} BPM</span>}
+                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginTop: '2px' }}>
+                        {track.bpm && <span style={{ fontVariantNumeric: 'tabular-nums' }}>{track.bpm} BPM</span>}
                         {key && (
                           <span>
                             {key} {camelot ? `(${camelot})` : ''}
                           </span>
                         )}
-                        {info?.timeSpentSeconds ? <span>⏱ {formatDurationHours(info.timeSpentSeconds)}</span> : null}
+                        {info?.timeSpentSeconds ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontVariantNumeric: 'tabular-nums' }}>
+                            <Clock size={10} /> {formatDurationHours(info.timeSpentSeconds)}
+                          </span>
+                        ) : null}
                       </div>
                     </div>
                   </div>
@@ -501,12 +531,17 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
                     <span
                       style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        height: '20px',
                         fontSize: '10px',
                         fontWeight: 600,
+                        lineHeight: 1,
                         color: stageMeta.color,
                         background: stageMeta.bg,
-                        padding: '2px 8px',
+                        padding: '0 8px',
                         borderRadius: '999px',
+                        whiteSpace: 'nowrap',
                       }}
                     >
                       {stage}
@@ -520,14 +555,7 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
                         e.stopPropagation();
                         onRemoveTrackFromCollection(collection.id, track.id);
                       }}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: 'var(--text-muted)',
-                        cursor: 'pointer',
-                        padding: '4px',
-                        display: 'inline-flex',
-                      }}
+                      className="sx-icon-btn is-danger"
                     >
                       <Trash2 size={13} />
                     </button>
@@ -541,33 +569,58 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: '8px',
+                      gap: '6px',
                       fontSize: '10px',
+                      fontWeight: 600,
                       color: 'var(--text-muted)',
-                      padding: '1px 0',
+                      padding: '2px 0',
                     }}
                   >
                     {harmonic !== 'unknown' && (
                       <span
                         style={{
-                          padding: '1px 7px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          height: '22px',
+                          padding: '0 9px',
                           borderRadius: '999px',
-                          background: 'var(--overlay-1)',
+                          lineHeight: 1,
+                          boxShadow: 'var(--shadow-border)',
+                          background:
+                            harmonic === 'exact' || harmonic === 'harmonic'
+                              ? 'color-mix(in srgb, #2dd4bf 14%, transparent)'
+                              : 'color-mix(in srgb, #f97316 14%, transparent)',
                           color:
                             harmonic === 'exact' || harmonic === 'harmonic'
-                              ? '#2dd4bf'
-                              : '#f97316',
+                              ? 'color-mix(in srgb, #2dd4bf 75%, var(--text-main))'
+                              : 'color-mix(in srgb, #f97316 82%, var(--text-main))',
+                          whiteSpace: 'nowrap',
                         }}
                       >
+                        {harmonic === 'exact' || harmonic === 'harmonic' ? <Check size={10} strokeWidth={2.5} /> : <Zap size={10} />}
                         {harmonic === 'exact'
-                          ? '✓ Exact Key Match'
+                          ? 'Exact Key Match'
                           : harmonic === 'harmonic'
-                            ? '✓ Harmonic Camelot Flow'
-                            : '⚡ Key Jump'}
+                            ? 'Harmonic Camelot Flow'
+                            : 'Key Jump'}
                       </span>
                     )}
                     {bpmDiff !== null && (
-                      <span style={{ padding: '1px 7px', borderRadius: '999px', background: 'var(--overlay-1)' }}>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          height: '22px',
+                          padding: '0 9px',
+                          borderRadius: '999px',
+                          lineHeight: 1,
+                          background: 'var(--overlay-1)',
+                          boxShadow: 'var(--shadow-border)',
+                          fontVariantNumeric: 'tabular-nums',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
                         {bpmDiff === 0 ? '0 BPM' : bpmDiff > 0 ? `+${bpmDiff} BPM` : `${bpmDiff} BPM`}
                       </span>
                     )}

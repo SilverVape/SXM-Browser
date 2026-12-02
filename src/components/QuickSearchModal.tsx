@@ -119,9 +119,10 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
         style={{
           width: 'min(620px, 92vw)',
           background: 'var(--bg-panel)',
-          border: '1px solid var(--panel-border)',
+          backdropFilter: 'blur(24px) saturate(180%)',
+          WebkitBackdropFilter: 'blur(24px) saturate(180%)',
           borderRadius: '16px',
-          boxShadow: '0 24px 64px rgba(0, 0, 0, 0.55)',
+          boxShadow: 'var(--shadow-elevated)',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
@@ -134,11 +135,11 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
             display: 'flex',
             alignItems: 'center',
             gap: '10px',
-            padding: '14px 16px',
+            padding: '12px 16px',
             borderBottom: '1px solid var(--panel-border)',
           }}
         >
-          <Search size={18} color="var(--accent)" style={{ flexShrink: 0 }} />
+          <Search size={17} strokeWidth={2} color="var(--accent)" style={{ flexShrink: 0 }} />
           <input
             ref={inputRef}
             type="text"
@@ -152,7 +153,8 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
               border: 'none',
               outline: 'none',
               color: 'var(--text-main)',
-              fontSize: '15px',
+              fontSize: '14px',
+              lineHeight: 1.4,
             }}
           />
           {query && (
@@ -160,31 +162,13 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
               type="button"
               aria-label="Clear quick search"
               onClick={() => setQuery('')}
-              style={{
-                background: 'var(--overlay-1)',
-                border: 'none',
-                borderRadius: '6px',
-                padding: '4px',
-                cursor: 'pointer',
-                color: 'var(--text-muted)',
-                display: 'inline-flex',
-              }}
+              className="sx-icon-btn"
+              style={{ background: 'var(--overlay-1)' }}
             >
-              <X size={14} />
+              <X size={13} strokeWidth={2} />
             </button>
           )}
-          <kbd
-            style={{
-              fontSize: '11px',
-              padding: '2px 6px',
-              borderRadius: '5px',
-              background: 'var(--overlay-1)',
-              border: '1px solid var(--panel-border)',
-              color: 'var(--text-muted)',
-            }}
-          >
-            ESC
-          </kbd>
+          <kbd className="sx-kbd">ESC</kbd>
         </div>
 
         {/* Results List */}
@@ -231,6 +215,7 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
                   key={project.id}
                   role="button"
                   tabIndex={0}
+                  aria-selected={isHighlighted}
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => {
                     onSelectProject(project);
@@ -242,10 +227,11 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
                     justifyContent: 'space-between',
                     gap: '10px',
                     padding: '9px 12px',
-                    borderRadius: '10px',
+                    borderRadius: '8px',
                     cursor: 'pointer',
                     background: isHighlighted ? 'color-mix(in srgb, var(--accent) 14%, transparent)' : 'transparent',
                     border: `1px solid ${isHighlighted ? 'color-mix(in srgb, var(--accent) 45%, transparent)' : 'transparent'}`,
+                    transition: 'background-color 120ms ease-out, border-color 120ms ease-out',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
@@ -257,26 +243,19 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
                           e.stopPropagation();
                           onTogglePlay(latestBounce.path, latestBounce.name, project.id);
                         }}
+                        className="sx-icon-btn size-28"
                         style={{
-                          width: 28,
-                          height: 28,
-                          borderRadius: '50%',
-                          border: '1px solid var(--panel-border)',
+                          border: isThisPlaying ? '1px solid var(--accent)' : '1px solid var(--panel-border)',
                           background: isThisPlaying ? 'var(--accent)' : 'var(--overlay-1)',
-                          color: isThisPlaying ? 'var(--btn-primary-fg, #040910)' : 'var(--text-main)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          cursor: 'pointer',
-                          flexShrink: 0,
+                          color: isThisPlaying ? 'var(--primary-foreground, #040910)' : 'var(--text-main)',
                         }}
                       >
                         {isThisLoading ? (
-                          <Loader2 size={12} className="spin" />
+                          <Loader2 size={12} className="animate-spin" />
                         ) : isThisPlaying ? (
-                          <Pause size={12} />
+                          <Pause size={12} fill="currentColor" />
                         ) : (
-                          <Play size={12} />
+                          <Play size={12} fill="currentColor" style={{ transform: 'translateX(1px)' }} />
                         )}
                       </button>
                     ) : (
@@ -323,13 +302,13 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
                         }}
                       >
                         {project.topFolder && (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                            <Folder size={10} /> {project.topFolder}
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <Folder size={10} style={{ flexShrink: 0 }} /> {project.topFolder}
                           </span>
                         )}
-                        {project.bpm && <span>{project.bpm} BPM</span>}
+                        {project.bpm && <span style={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{project.bpm} BPM</span>}
                         {(dbInfo?.key || project.detectedKey) && (
-                          <span>{dbInfo?.key || project.detectedKey}</span>
+                          <span style={{ flexShrink: 0 }}>{dbInfo?.key || project.detectedKey}</span>
                         )}
                       </div>
                     </div>
@@ -339,12 +318,17 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
                     {priority !== 'none' && (
                       <span
                         style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          height: '20px',
                           fontSize: '10px',
                           fontWeight: 600,
+                          lineHeight: 1,
                           color: priorityMeta.color,
-                          background: 'var(--overlay-1)',
-                          padding: '2px 6px',
+                          background: `color-mix(in srgb, ${priorityMeta.color} 14%, transparent)`,
+                          padding: '0 7px',
                           borderRadius: '999px',
+                          whiteSpace: 'nowrap',
                         }}
                       >
                         {priorityMeta.label}
@@ -352,12 +336,17 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
                     )}
                     <span
                       style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        height: '20px',
                         fontSize: '10px',
                         fontWeight: 600,
+                        lineHeight: 1,
                         color: stageMeta.color,
                         background: stageMeta.bg,
-                        padding: '2px 7px',
+                        padding: '0 8px',
                         borderRadius: '999px',
+                        whiteSpace: 'nowrap',
                       }}
                     >
                       {stage}
@@ -383,10 +372,12 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <CornerDownLeft size={11} /> Select track
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <kbd className="sx-kbd"><CornerDownLeft size={10} /></kbd> Select track
             </span>
-            <span>↑↓ Navigate</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <kbd className="sx-kbd">↑↓</kbd> Navigate
+            </span>
           </div>
           {query.trim() && (
             <button

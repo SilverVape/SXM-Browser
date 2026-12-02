@@ -49,30 +49,44 @@ export const ReadinessRing: React.FC<ReadinessRingProps> = ({
           stroke="var(--overlay-2)"
           strokeWidth={strokeWidth}
         />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          style={{ transition: 'stroke-dashoffset 220ms var(--ease-out)' }}
-        />
+        {clamped > 0 && (
+          <circle
+            className="readiness-ring-arc"
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+            style={{ color, transition: 'stroke-dashoffset 220ms var(--ease-out)' }}
+          />
+        )}
       </svg>
       {showLabel && (
         <span
           style={{
             position: 'absolute',
-            fontSize: size <= 30 ? '8px' : '9px',
+            inset: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            // Optical centering: the trailing "%" glyph is lighter than the digits, so nudge the
+            // whole label right by half its width to keep the number visually centered in the ring.
+            paddingLeft: clamped === 100 ? 0 : size <= 30 ? '2px' : '3px',
+            fontSize: clamped === 100 ? (size <= 30 ? '8px' : '9px') : size <= 30 ? '9px' : '10px',
             fontWeight: 700,
+            lineHeight: 1,
             color: 'var(--text-main)',
-            letterSpacing: '-0.03em',
+            letterSpacing: '-0.04em',
+            fontVariantNumeric: 'tabular-nums',
+            pointerEvents: 'none',
           }}
         >
-          {clamped}%
+          {clamped}
+          <span style={{ fontSize: '0.7em', fontWeight: 600, opacity: 0.6, marginLeft: '0.5px' }}>%</span>
         </span>
       )}
     </div>

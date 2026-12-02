@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
-import { Search, FolderOpen, Folder, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network, Loader2, ArrowUpDown, GripVertical, X, HardDrive, Columns3, CheckSquare, Clock, Trash2, Bold, Italic, Heading2, List, ListChecks, Code, Quote, Eye, Headphones, MessageSquarePlus, Pin, Timer, Square, Dices, Sliders, AlertTriangle } from 'lucide-react';
+import { Search, FolderOpen, Folder, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network, Loader2, ArrowUpDown, GripVertical, X, HardDrive, Columns3, CheckSquare, Clock, Trash2, Bold, Italic, Heading2, List, ListChecks, Code, Quote, Eye, Headphones, MessageSquarePlus, MessageSquare, Pin, Timer, Square, Dices, Sliders, AlertTriangle } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import WaveSurfer from 'wavesurfer.js';
@@ -1366,41 +1366,44 @@ function App() {
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '8px',
-                    padding: '4px 10px',
+                    height: '32px',
+                    // 4px inset on the button side keeps the 24px Stop pill concentric with the 32px outer pill
+                    padding: '0 4px 0 10px',
                     borderRadius: '999px',
-                    background: 'color-mix(in srgb, var(--accent) 16%, var(--overlay-1))',
-                    border: '1px solid var(--accent)',
+                    background: 'color-mix(in srgb, var(--accent) 14%, var(--overlay-1))',
+                    boxShadow: '0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent)',
                     fontSize: '12px',
                     fontWeight: 600,
+                    lineHeight: 1,
                     color: 'var(--text-main)',
+                    whiteSpace: 'nowrap',
                   }}
                 >
-                  <Timer size={13} color="var(--accent)" />
-                  <span style={{ maxWidth: '120px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <Timer size={14} strokeWidth={2} color="var(--accent)" style={{ flexShrink: 0 }} />
+                  <span style={{ maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {timerProj?.name || 'Session'}
                   </span>
-                  <span style={{ color: 'var(--accent)', fontVariantNumeric: 'tabular-nums' }}>
+                  <span style={{ color: 'var(--accent)', fontVariantNumeric: 'tabular-nums', minWidth: '4ch', textAlign: 'right' }}>
                     {formatClockTime(activeTimer.elapsedSec)}
                   </span>
                   <button
                     type="button"
                     aria-label="Stop Studio Timer"
                     onClick={stopTrackTimer}
+                    className="sx-pill"
                     style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '3px',
+                      height: '24px',
+                      gap: '4px',
+                      // optical: icon side gets 2px less padding than the text side
+                      padding: '0 10px 0 8px',
                       background: 'var(--accent)',
-                      color: 'var(--btn-primary-fg, #040910)',
+                      color: 'var(--primary-foreground, #040910)',
                       border: 'none',
-                      borderRadius: '999px',
-                      padding: '2px 8px',
-                      fontSize: '10px',
+                      fontSize: '11px',
                       fontWeight: 700,
-                      cursor: 'pointer',
                     }}
                   >
-                    <Square size={9} fill="currentColor" /> Stop
+                    <Square size={9} fill="currentColor" strokeWidth={0} /> Stop
                   </button>
                 </div>
               );
@@ -1625,27 +1628,37 @@ function App() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  gap: '10px',
-                  padding: '8px 14px',
+                  gap: '12px',
+                  padding: '8px 10px 8px 14px',
                   marginBottom: '10px',
-                  borderRadius: '10px',
-                  background: 'rgba(249, 115, 22, 0.14)',
-                  border: '1px solid rgba(249, 115, 22, 0.45)',
+                  borderRadius: '12px',
+                  background: 'color-mix(in srgb, #f97316 14%, var(--bg-panel))',
+                  boxShadow: '0 0 0 1px color-mix(in srgb, #f97316 45%, transparent)',
                   color: 'var(--text-main)',
                   fontSize: '12px',
                   flexShrink: 0,
                 }}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                  <AlertTriangle size={14} color="#f97316" /> {wipWarning}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                  <AlertTriangle size={14} color="color-mix(in srgb, #f97316 82%, var(--text-main))" style={{ flexShrink: 0 }} />
+                  <span>{wipWarning}</span>
                 </span>
                 <button
                   type="button"
                   aria-label="Dismiss WIP warning"
                   onClick={() => setWipWarning(null)}
-                  style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}
+                  className="sx-pill"
+                  style={{
+                    height: '28px',
+                    padding: '0 10px',
+                    borderRadius: '8px',
+                    border: '1px solid color-mix(in srgb, #f97316 35%, transparent)',
+                    background: 'color-mix(in srgb, #f97316 12%, transparent)',
+                    color: 'var(--text-main)',
+                    flexShrink: 0,
+                  }}
                 >
-                  Keep Going ×
+                  Keep Going <X size={12} />
                 </button>
               </div>
             )}
@@ -1658,16 +1671,16 @@ function App() {
                   alignItems: 'center',
                   gap: '8px',
                   flexWrap: 'wrap',
-                  padding: '9px 14px',
+                  padding: '8px 10px 8px 14px',
                   marginBottom: '10px',
-                  borderRadius: '10px',
+                  borderRadius: '14px',
                   background: 'color-mix(in srgb, var(--accent) 12%, var(--bg-panel))',
-                  border: '1px solid var(--accent)',
+                  boxShadow: '0 0 0 1px var(--accent), 0 8px 24px rgba(0, 0, 0, 0.18)',
                   fontSize: '12px',
                   flexShrink: 0,
                 }}
               >
-                <span style={{ fontWeight: 700, color: 'var(--accent)' }}>
+                <span style={{ fontWeight: 700, color: 'var(--accent)', fontVariantNumeric: 'tabular-nums' }}>
                   Session logged ({formatDurationHours(exitBreadcrumb.sessionSec)}) — Leave a breadcrumb:
                 </span>
                 <input
@@ -1681,21 +1694,20 @@ function App() {
                     if (e.key === 'Enter') submitExitBreadcrumb();
                     if (e.key === 'Escape') setExitBreadcrumb(null);
                   }}
+                  className="input"
                   style={{
                     flex: '1 1 220px',
+                    height: '30px',
                     background: 'var(--bg-panel)',
-                    border: '1px solid var(--panel-border)',
                     borderRadius: '7px',
-                    padding: '4px 10px',
-                    color: 'var(--text-main)',
+                    padding: '0 10px',
                     fontSize: '12px',
-                    outline: 'none',
                   }}
                 />
-                <Button type="button" className="button primary" style={{ height: '26px', fontSize: '11px', padding: '0 10px' }} onClick={submitExitBreadcrumb}>
+                <Button type="button" className="button primary" style={{ height: '28px', borderRadius: '7px', fontSize: '11px', padding: '0 12px', justifyContent: 'center' }} onClick={submitExitBreadcrumb}>
                   Pin Task
                 </Button>
-                <Button type="button" variant="ghost" style={{ height: '26px', fontSize: '11px', padding: '0 8px' }} onClick={() => setExitBreadcrumb(null)}>
+                <Button type="button" variant="ghost" style={{ height: '28px', borderRadius: '7px', fontSize: '11px', padding: '0 10px', justifyContent: 'center' }} onClick={() => setExitBreadcrumb(null)}>
                   Skip
                 </Button>
               </div>
@@ -2223,14 +2235,28 @@ function App() {
                       </select>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '16px', marginTop: '12px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                    <div style={{ display: 'flex', gap: '16px', marginTop: '12px', fontSize: '11px', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><HardDrive size={12} /> {selectedProject.backupCount} backups</span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Play size={12} /> {selectedDbInfo?.plays || 0} plays</span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><FolderOpen size={12} /> {selectedDbInfo?.opens || 0} opens</span>
                     </div>
 
                     {/* 3-Tab Track Sheet Switcher */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '4px', marginTop: '14px', width: '100%', padding: '3px', borderRadius: '10px', background: 'var(--overlay-1)', border: '1px solid var(--panel-border)' }}>
+                    <div
+                      role="tablist"
+                      aria-label="Inspector sections"
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(3, 1fr)',
+                        gap: '3px',
+                        marginTop: '14px',
+                        width: '100%',
+                        padding: '3px',
+                        borderRadius: '10px',
+                        background: 'var(--overlay-1)',
+                        boxShadow: 'var(--shadow-border)',
+                      }}
+                    >
                       {([
                         { id: 'track', label: 'Track' },
                         { id: 'versions', label: 'Versions' },
@@ -2242,16 +2268,24 @@ function App() {
                           <button
                             key={tab.id}
                             type="button"
+                            role="tab"
+                            aria-selected={active}
                             onClick={() => setInspectorTab(tab.id)}
                             style={{
-                              padding: '5px 8px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              height: '28px',
+                              padding: '0 8px',
                               fontSize: '11px',
                               fontWeight: 600,
+                              lineHeight: 1,
                               borderRadius: '7px',
                               border: 'none',
                               cursor: 'pointer',
+                              fontVariantNumeric: 'tabular-nums',
                               background: active ? 'var(--accent)' : 'transparent',
-                              color: active ? 'var(--primary-foreground, #000)' : 'var(--text-muted)',
+                              color: active ? 'var(--primary-foreground, #040910)' : 'var(--text-muted)',
                               transition: 'background-color 140ms var(--ease-out), color 140ms var(--ease-out)',
                             }}
                           >
@@ -2298,7 +2332,7 @@ function App() {
                               >
                                 {bounces.map((w, i) => (
                                   <option key={i} value={w.path}>
-                                    {selectedDbInfo?.pinnedBouncePath === w.path ? '📌 ' : ''}{w.name}
+                                    {selectedDbInfo?.pinnedBouncePath === w.path ? '[Pinned] ' : ''}{w.name}
                                   </option>
                                 ))}
                               </select>
@@ -2376,9 +2410,9 @@ function App() {
                       const goalSec = selectedDbInfo?.timeGoalSeconds || 36000;
                       const pct = Math.min(100, Math.round((liveSec / goalSec) * 100));
                       return (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 12px', borderRadius: '10px', background: 'var(--overlay-1)', border: '1px solid var(--panel-border)' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '14px', borderTop: '1px solid var(--panel-border)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                            <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '6px', fontVariantNumeric: 'tabular-nums' }}>
                               <Timer size={13} color="var(--accent)" />
                               Time Invested: {formatDurationHours(liveSec)}
                             </div>
@@ -2387,16 +2421,16 @@ function App() {
                               size="sm"
                               aria-label={isThisTimerActive ? 'Stop Track Timer' : 'Start Track Timer'}
                               className={`button ${isThisTimerActive ? 'primary' : ''}`}
-                              style={{ height: '24px', fontSize: '11px', padding: '0 9px', gap: '4px' }}
+                              style={{ height: '28px', borderRadius: '7px', fontSize: '11px', padding: '0 10px 0 8px', gap: '5px', fontVariantNumeric: 'tabular-nums' }}
                               onClick={() => (isThisTimerActive ? stopTrackTimer() : startTrackTimer(selectedProject.id))}
                             >
                               {isThisTimerActive ? (
                                 <>
-                                  <Square size={10} fill="currentColor" /> Stop ({formatClockTime(activeTimer.elapsedSec)})
+                                  <Square size={10} fill="currentColor" strokeWidth={0} /> Stop ({formatClockTime(activeTimer.elapsedSec)})
                                 </>
                               ) : (
                                 <>
-                                  <Play size={10} fill="currentColor" /> Start Session
+                                  <Play size={10} fill="currentColor" style={{ transform: 'translateX(1px)' }} /> Start Session
                                 </>
                               )}
                             </Button>
@@ -2404,7 +2438,7 @@ function App() {
                           <div style={{ height: 5, borderRadius: 999, background: 'var(--overlay-2)', overflow: 'hidden' }}>
                             <div style={{ height: '100%', width: `${pct}%`, background: 'var(--accent)', transition: 'width 200ms var(--ease-out)' }} />
                           </div>
-                          <div style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between' }}>
+                          <div style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', fontVariantNumeric: 'tabular-nums' }}>
                             <span>Goal: {Math.round(goalSec / 3600)}h</span>
                             <span>{pct}% of target</span>
                           </div>
@@ -2634,61 +2668,79 @@ function App() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
                         <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>Notes (Markdown)</div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <div
+                            role="tablist"
+                            aria-label="Markdown mode"
                             style={{
                               display: 'inline-flex',
                               background: 'var(--overlay-1)',
-                              border: '1px solid var(--panel-border)',
-                              borderRadius: '7px',
-                              padding: '2px',
+                              boxShadow: 'var(--shadow-border)',
+                              borderRadius: '9px',
+                              padding: '3px',
                               gap: '2px',
                             }}
                           >
                             <button
                               type="button"
+                              role="tab"
+                              aria-selected={isEditingNotes}
                               aria-label="Write Markdown Notes"
                               onClick={() => setIsEditingNotes(true)}
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '4px',
+                                height: '24px',
                                 fontSize: '11px',
                                 fontWeight: 600,
-                                padding: '2px 7px',
-                                borderRadius: '5px',
+                                lineHeight: 1,
+                                padding: '0 8px 0 7px',
+                                borderRadius: '6px',
                                 border: 'none',
                                 cursor: 'pointer',
                                 background: isEditingNotes ? 'var(--accent)' : 'transparent',
-                                color: isEditingNotes ? 'var(--btn-primary-fg, #040910)' : 'var(--text-muted)',
+                                color: isEditingNotes ? 'var(--primary-foreground, #040910)' : 'var(--text-muted)',
+                                transition: 'background-color 140ms var(--ease-out), color 140ms var(--ease-out)',
                               }}
                             >
                               <Edit3 size={11} /> Write
                             </button>
                             <button
                               type="button"
+                              role="tab"
+                              aria-selected={!isEditingNotes}
                               aria-label="Preview Markdown Notes"
                               onClick={() => setIsEditingNotes(false)}
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '4px',
+                                height: '24px',
                                 fontSize: '11px',
                                 fontWeight: 600,
-                                padding: '2px 7px',
-                                borderRadius: '5px',
+                                lineHeight: 1,
+                                padding: '0 8px 0 7px',
+                                borderRadius: '6px',
                                 border: 'none',
                                 cursor: 'pointer',
                                 background: !isEditingNotes ? 'var(--accent)' : 'transparent',
-                                color: !isEditingNotes ? 'var(--btn-primary-fg, #040910)' : 'var(--text-muted)',
+                                color: !isEditingNotes ? 'var(--primary-foreground, #040910)' : 'var(--text-muted)',
+                                transition: 'background-color 140ms var(--ease-out), color 140ms var(--ease-out)',
                               }}
                             >
                               <Eye size={11} /> Preview
                             </button>
                           </div>
-                          <Button variant="ghost" size="icon" style={{ width: 26, height: 26 }} aria-label="Open Notes Window" onClick={openNotesWindow} title="Pop out notes">
+                          <button
+                            type="button"
+                            className="sx-icon-btn size-28"
+                            aria-label="Open Notes Window"
+                            onClick={openNotesWindow}
+                            title="Pop out notes"
+                          >
                             <LayoutPanelLeft size={14} />
-                          </Button>
+                          </button>
                         </div>
                       </div>
 
@@ -2700,12 +2752,12 @@ function App() {
                             style={{
                               display: 'flex',
                               alignItems: 'center',
-                              gap: '4px',
+                              gap: '2px',
                               flexWrap: 'wrap',
-                              padding: '4px 6px',
-                              borderRadius: '8px',
+                              padding: '4px',
+                              borderRadius: '10px',
                               background: 'var(--overlay-1)',
-                              border: '1px solid var(--panel-border)',
+                              boxShadow: 'var(--shadow-border)',
                             }}
                           >
                             {[
@@ -2723,18 +2775,8 @@ function App() {
                                 title={tool.label}
                                 aria-label={`Insert ${tool.label}`}
                                 onClick={tool.action}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  width: 24,
-                                  height: 24,
-                                  borderRadius: '6px',
-                                  border: 'none',
-                                  background: 'transparent',
-                                  color: 'var(--text-muted)',
-                                  cursor: 'pointer',
-                                }}
+                                className="sx-icon-btn size-28"
+                                style={{ borderRadius: '6px' }}
                               >
                                 {tool.icon}
                               </button>
@@ -2837,7 +2879,7 @@ function App() {
                     {inspectorTab === 'versions' && (
                       <>
                     {/* Loudness-Matched Reference Track A/B (#9) */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', borderRadius: '10px', background: 'var(--overlay-1)', border: '1px solid var(--panel-border)' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingBottom: '14px', borderBottom: '1px solid var(--panel-border)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                           <Sliders size={13} color="var(--accent)" /> Reference Track A/B
@@ -3208,6 +3250,8 @@ function App() {
                     <div
                       key={`${marker.time}-${idx}`}
                       className="marker-dot group"
+                      tabIndex={0}
+                      aria-label={`Comment at ${formatClockTime(marker.time)}: ${marker.text}`}
                       style={{
                         position: 'absolute',
                         left: `${leftPct}%`,
@@ -3220,7 +3264,7 @@ function App() {
                         borderRadius: '50%',
                         cursor: 'pointer',
                         zIndex: 12,
-                        boxShadow: '0 0 8px color-mix(in srgb, var(--accent) 65%, transparent)',
+                        boxShadow: '0 2px 5px rgba(0, 0, 0, 0.45)',
                       }}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -3236,38 +3280,41 @@ function App() {
                           transform: 'translateX(-50%)',
                           background: 'var(--bg-panel)',
                           color: 'var(--text-main)',
-                          border: '1px solid var(--panel-border)',
-                          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
-                          padding: '6px 10px',
-                          borderRadius: '8px',
+                          boxShadow: 'var(--shadow-elevated)',
+                          padding: '6px 8px 6px 10px',
+                          borderRadius: '10px',
                           fontSize: '11px',
                           whiteSpace: 'nowrap',
                           opacity: 0,
                           pointerEvents: 'none',
-                          transition: 'opacity 160ms var(--ease-out)',
                           zIndex: 40,
                           display: 'flex',
                           alignItems: 'center',
                           gap: '8px',
                         }}
                       >
-                        <span style={{ fontWeight: 700, color: 'var(--accent)' }}>@{formatClockTime(marker.time)}</span>
+                        <span style={{ fontWeight: 700, color: 'var(--accent)', fontVariantNumeric: 'tabular-nums' }}>@{formatClockTime(marker.time)}</span>
                         <span>{marker.text}</span>
                         {playingProjectId && (
                           <>
                             <button
                               type="button"
                               title="Convert to Track Task"
+                              aria-label="Convert comment to task"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 convertCommentToTask(playingProjectId, marker);
                               }}
                               style={{
+                                height: '22px',
+                                display: 'inline-flex',
+                                alignItems: 'center',
                                 background: 'var(--overlay-1)',
                                 border: '1px solid var(--panel-border)',
-                                borderRadius: '4px',
-                                padding: '1px 5px',
+                                borderRadius: '5px',
+                                padding: '0 7px',
                                 fontSize: '10px',
+                                fontWeight: 600,
                                 color: 'var(--accent)',
                                 cursor: 'pointer',
                               }}
@@ -3277,21 +3324,15 @@ function App() {
                             <button
                               type="button"
                               title="Delete comment"
+                              aria-label="Delete comment"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (currentAudio) deleteWaveformComment(playingProjectId, currentAudio.path, idx);
                               }}
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                color: 'var(--text-muted)',
-                                cursor: 'pointer',
-                                padding: '0 2px',
-                                fontSize: '12px',
-                                lineHeight: 1,
-                              }}
+                              className="sx-icon-btn is-danger"
+                              style={{ width: 20, height: 20 }}
                             >
-                              ×
+                              <X size={11} />
                             </button>
                           </>
                         )}
@@ -3313,25 +3354,27 @@ function App() {
                       transform: 'translateX(-50%)',
                       zIndex: 50,
                       background: 'var(--bg-panel)',
+                      backdropFilter: 'blur(24px) saturate(180%)',
+                      WebkitBackdropFilter: 'blur(24px) saturate(180%)',
                       padding: '10px 12px',
-                      borderRadius: '12px',
-                      border: '1px solid var(--accent)',
-                      boxShadow: '0 14px 36px rgba(0, 0, 0, 0.55)',
+                      borderRadius: '14px',
+                      border: '1px solid color-mix(in srgb, var(--accent) 55%, transparent)',
+                      boxShadow: 'var(--shadow-elevated)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '8px',
-                      width: '260px',
+                      width: '268px',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11px' }}>
-                      <span style={{ fontWeight: 700, color: 'var(--accent)' }}>
-                        💬 Comment @ {formatClockTime(newMarkerTime)}
+                      <span style={{ fontWeight: 700, color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: '5px', fontVariantNumeric: 'tabular-nums' }}>
+                        <MessageSquare size={12} /> Comment @ {formatClockTime(newMarkerTime)}
                       </span>
                       <button
                         type="button"
                         aria-label="Close comment popover"
                         onClick={() => setNewMarkerTime(null)}
-                        style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '2px' }}
+                        className="sx-icon-btn"
                       >
                         <X size={12} />
                       </button>
@@ -3341,7 +3384,7 @@ function App() {
                         autoFocus
                         aria-label="Waveform comment text"
                         className="input"
-                        style={{ fontSize: '12px', padding: '4px 8px', flex: 1 }}
+                        style={{ height: '30px', borderRadius: '7px', fontSize: '12px', padding: '0 8px', flex: 1 }}
                         placeholder="Drop a mix note..."
                         value={newMarkerText}
                         onChange={(e) => setNewMarkerText(e.target.value)}
@@ -3358,7 +3401,7 @@ function App() {
                         type="button"
                         className="button primary"
                         onClick={submitWaveformMarker}
-                        style={{ fontSize: '11px', height: '30px', padding: '0 10px' }}
+                        style={{ fontSize: '11px', height: '30px', borderRadius: '7px', padding: '0 12px', justifyContent: 'center' }}
                       >
                         Post
                       </Button>
