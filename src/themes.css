@@ -239,3 +239,69 @@
   --font-heading: 'Space Mono', 'Fira Code', monospace;
   --font-body: 'Space Mono', 'Fira Code', monospace;
 }
+
+/* 12. NextWork Leather (Warm Editorial Dark — nextwork.ai) */
+.theme-nextwork {
+  --bg-color: #211e1d;
+  --bg-panel: #1b1918;
+  --panel-bg: #1b1918;
+  --panel-border: rgba(248, 245, 241, 0.09);
+  --text-main: #e5deda;
+  --text-muted: #9e8f88;
+  --accent: #e5deda;
+  --accent-glow: rgba(229, 222, 218, 0.16);
+  --health-green: #11cca6;
+  --health-yellow: #ffdb27;
+  --health-orange: #f86d17;
+  --health-red: #e5462d;
+  --glass-bg: rgba(27, 25, 24, 0.84);
+  --glass-border: rgba(248, 245, 241, 0.1);
+  --surface: #292624;
+  --surface-hover: #302c2a;
+  --border: rgba(248, 245, 241, 0.09);
+  --border-color: rgba(248, 245, 241, 0.09);
+  --overlay-1: rgba(248, 245, 241, 0.045);
+  --overlay-2: rgba(248, 245, 241, 0.09);
+  --img-outline: rgba(248, 245, 241, 0.12);
+  --primary-foreground: #1b1918;
+  --shadow-border: 0 0 0 1px rgba(248, 245, 241, 0.08);
+  --shadow-border-hover: 0 0 0 1px rgba(248, 245, 241, 0.18);
+  --shadow-elevated: 0 0 0 1px rgba(248, 245, 241, 0.1), 0 20px 44px -16px rgba(0, 0, 0, 0.58);
+  --app-bg-image: none;
+  --font-body: 'Geist Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-heading: 'Geist Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Geist Mono', ui-monospace, monospace;
+}
+
+/* 13. NextWork Paper (Warm Editorial Light — nextwork.ai) */
+.theme-nextwork-light {
+  --bg-color: #f8f5f1;
+  --bg-panel: #fdfbf9;
+  --panel-bg: #fdfbf9;
+  --panel-border: #e5deda;
+  --text-main: #1b1918;
+  --text-muted: #6c615c;
+  --accent: #1b1918;
+  --accent-glow: rgba(27, 25, 24, 0.12);
+  --health-green: #05967c;
+  --health-yellow: #d97706;
+  --health-orange: #f86d17;
+  --health-red: #c93821;
+  --glass-bg: rgba(253, 251, 249, 0.88);
+  --glass-border: #e5deda;
+  --surface: #f4eeeb;
+  --surface-hover: #e5deda;
+  --border: #e5deda;
+  --border-color: #e5deda;
+  --overlay-1: rgba(58, 44, 36, 0.045);
+  --overlay-2: rgba(58, 44, 36, 0.09);
+  --img-outline: rgba(27, 25, 24, 0.1);
+  --primary-foreground: #ffffff;
+  --shadow-border: 0 0 0 1px rgba(26, 26, 26, 0.08), 0 2px 6px rgba(58, 44, 36, 0.05);
+  --shadow-border-hover: 0 0 0 1px rgba(26, 26, 26, 0.16), 0 8px 18px -6px rgba(58, 44, 36, 0.12);
+  --shadow-elevated: 0 0 0 1px rgba(26, 26, 26, 0.09), 0 18px 36px -14px rgba(58, 44, 36, 0.22);
+  --app-bg-image: none;
+  --font-body: 'Geist Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-heading: 'Geist Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Geist Mono', ui-monospace, monospace;
+}

@@ -289,7 +289,7 @@ function App() {
       audioElementRef.current = audio;
       const bodyStyle = getComputedStyle(document.body);
       const accentColor = bodyStyle.getPropertyValue('--accent').trim() || '#38bdf8';
-      const isLightTheme = document.body.classList.contains('theme-te');
+      const isLightTheme = document.body.classList.contains('theme-te') || document.body.classList.contains('theme-nextwork-light');
 
       wavesurfer.current = WaveSurfer.create({
         container: waveformRef.current,
