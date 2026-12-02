@@ -172,7 +172,7 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
         </div>
 
         {/* Results List */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '8px' }}>
+        <div className="sx-scroll-fade-y" style={{ flex: 1, overflowY: 'auto', padding: '10px 8px 28px' }}>
           {results.length === 0 ? (
             <div
               style={{

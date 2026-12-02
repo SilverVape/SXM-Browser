@@ -157,7 +157,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       </div>
 
       <div
-        className="kanban-board"
+        className="kanban-board sx-scroll-fade-x"
         style={{
           display: 'flex',
           gap: '14px',
@@ -165,7 +165,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           minHeight: 0,
           overflowX: 'auto',
           overflowY: 'hidden',
-          paddingBottom: '8px',
+          paddingBottom: '0px',
+          paddingRight: '44px',
         }}
       >
       {BOARD_STAGES.map((stage) => {
@@ -252,13 +253,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
             {/* Cards */}
             <div
+              className="sx-scroll-fade-bottom"
               style={{
                 flex: 1,
                 overflowY: 'auto',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
-                padding: '4px',
+                padding: '4px 4px 32px',
                 margin: '-4px',
               }}
             >
