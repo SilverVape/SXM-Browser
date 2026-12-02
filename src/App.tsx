@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
-import { Search, FolderOpen, Folder, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network, Loader2, ArrowUpDown, GripVertical, X, HardDrive, Columns3, CheckSquare, Clock, Trash2, Bold, Italic, Heading2, List, ListChecks, Code, Quote, Eye } from 'lucide-react';
+import { Search, FolderOpen, Folder, Play, Pause, Heart, EyeOff, LayoutPanelLeft, Plus, Disc, Library, ListMusic, Volume2, VolumeX, SkipBack, SkipForward, LayoutDashboard, Settings, PanelRightClose, PanelRightOpen, Edit3, Check, Network, Loader2, ArrowUpDown, GripVertical, X, HardDrive, Columns3, CheckSquare, Clock, Trash2, Bold, Italic, Heading2, List, ListChecks, Code, Quote, Eye, Headphones, MessageSquarePlus } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import WaveSurfer from 'wavesurfer.js';
@@ -25,6 +25,7 @@ const SettingsModal = lazy(() => import('./Settings').then(m => ({ default: m.Se
 const ProjectGraph = lazy(() => import('./components/ProjectGraph').then(m => ({ default: m.ProjectGraph })));
 const KanbanBoard = lazy(() => import('./components/KanbanBoard').then(m => ({ default: m.KanbanBoard })));
 const QuickSearchModal = lazy(() => import('./components/QuickSearchModal').then(m => ({ default: m.QuickSearchModal })));
+const ListeningRoom = lazy(() => import('./components/ListeningRoom').then(m => ({ default: m.ListeningRoom })));
 
 const formatClockTime = (seconds: number) => {
   if (isNaN(seconds) || seconds < 0) return '0:00';
@@ -192,6 +193,7 @@ function App() {
   const [volume, setVolume] = useState(1);
   const [newMarkerTime, setNewMarkerTime] = useState<number | null>(null);
   const [newMarkerText, setNewMarkerText] = useState('');
+  const [newMarkerAlsoTask, setNewMarkerAlsoTask] = useState(true);
   const [compareAB, setCompareAB] = useState<CompareABState | null>(null);
   const waveformRef = React.useRef<HTMLDivElement>(null);
   const wavesurfer = React.useRef<WaveSurfer | null>(null);
@@ -590,6 +592,80 @@ function App() {
     });
   };
 
+  const addWaveformComment = (projectId: string, audioPath: string, time: number, text: string, alsoAddTask = false) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const projectData = dbData.projects[projectId] || { notes: '', active: false, hidden: false, status: '', colorTag: '', heart: false };
+    const projectMarkers = projectData.markers || {};
+    const trackMarkers = projectMarkers[audioPath] || [];
+    const newMarker: AudioMarker = { time, text: trimmed };
+    const updatedMarkers = { ...projectMarkers, [audioPath]: [...trackMarkers, newMarker] };
+
+    let nextTasks = projectData.tasks || [];
+    if (alsoAddTask) {
+      const task: TrackTask = {
+        id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        text: trimmed,
+        done: false,
+        timestamp: time,
+        createdAt: Date.now(),
+      };
+      nextTasks = [...nextTasks, task];
+    }
+
+    const updatedDb: DbData = {
+      ...dbData,
+      projects: {
+        ...dbData.projects,
+        [projectId]: {
+          ...projectData,
+          markers: updatedMarkers,
+          tasks: nextTasks,
+        },
+      },
+    };
+    saveDb(updatedDb);
+  };
+
+  const deleteWaveformComment = (projectId: string, audioPath: string, markerIndex: number) => {
+    const projectData = dbData.projects[projectId];
+    if (!projectData?.markers?.[audioPath]) return;
+    const nextTrackMarkers = projectData.markers[audioPath].filter((_, idx) => idx !== markerIndex);
+    const updatedDb: DbData = {
+      ...dbData,
+      projects: {
+        ...dbData.projects,
+        [projectId]: {
+          ...projectData,
+          markers: {
+            ...projectData.markers,
+            [audioPath]: nextTrackMarkers,
+          },
+        },
+      },
+    };
+    saveDb(updatedDb);
+  };
+
+  const convertCommentToTask = (projectId: string, marker: AudioMarker) => {
+    const current = dbData.projects[projectId] || { notes: '', heart: false, active: false, hidden: false, status: '', colorTag: '' };
+    const existing = current.tasks || [];
+    const newTask: TrackTask = {
+      id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      text: marker.text,
+      done: false,
+      timestamp: marker.time,
+      createdAt: Date.now(),
+    };
+    saveDb({
+      ...dbData,
+      projects: {
+        ...dbData.projects,
+        [projectId]: { ...current, tasks: [...existing, newTask] },
+      },
+    });
+  };
+
   const seekToTaskTimestamp = (project: Project, seconds: number) => {
     const bounces = getProjectBounces(project);
     if (bounces.length === 0) return;
@@ -771,7 +847,7 @@ function App() {
       if (hideDone && (stage === 'Released' || stage === 'Archived')) return false;
 
       // Check collections
-      if (selectedCollectionId !== 'all' && selectedCollectionId !== 'board' && selectedCollectionId !== 'dashboard' && selectedCollectionId !== 'mindmap') {
+      if (selectedCollectionId !== 'all' && selectedCollectionId !== 'board' && selectedCollectionId !== 'listening' && selectedCollectionId !== 'dashboard' && selectedCollectionId !== 'mindmap') {
         if (selectedCollectionId.startsWith('folder:')) {
           const folder = selectedCollectionId.replace('folder:', '');
           if (p.topFolder !== folder) return false;
@@ -1147,6 +1223,18 @@ function App() {
             <div
               role="button"
               tabIndex={0}
+              className={`collection-item ${selectedCollectionId === 'listening' ? 'active' : ''}`}
+              onClick={() => setSelectedCollectionId('listening')}
+              onKeyDown={handleKeyActivate(() => setSelectedCollectionId('listening'))}
+              style={{ marginTop: '8px' }}
+            >
+              <Headphones size={18} />
+              <span>Listening Room</span>
+            </div>
+
+            <div
+              role="button"
+              tabIndex={0}
               className={`collection-item ${selectedCollectionId === 'mindmap' ? 'active' : ''}`}
               onClick={() => setSelectedCollectionId('mindmap')}
               onKeyDown={handleKeyActivate(() => setSelectedCollectionId('mindmap'))}
@@ -1344,6 +1432,33 @@ function App() {
                       onSelectProject={handleProjectSelect}
                       onTogglePlay={togglePlay}
                       onChangeStage={setProjectStage}
+                    />
+                  </Suspense>
+                ) : selectedCollectionId === 'listening' ? (
+                  <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><Loader2 className="animate-spin" size={24} /></div>}>
+                    <ListeningRoom
+                      projects={filteredProjects}
+                      dbData={dbData}
+                      currentAudio={currentAudio}
+                      isPlaying={isPlaying}
+                      isAudioLoading={isAudioLoading}
+                      privacyMode={privacyMode}
+                      getProjectBounces={getProjectBounces}
+                      onTogglePlay={togglePlay}
+                      onSelectProject={handleProjectSelect}
+                      onToggleHeart={(pid) => toggleHeart({ stopPropagation: () => {} } as React.MouseEvent, pid)}
+                      onChangeStage={setProjectStage}
+                      onOpenInDaw={(proj) => {
+                        const target = proj.projectFiles?.[0]?.path || proj.path;
+                        incrementProjectStat(proj.id, 'opens');
+                        if (api) api.launchAbleton(target);
+                      }}
+                      onSeekTo={(sec) => {
+                        if (audioDuration > 0) wavesurfer.current?.seekTo(Math.min(1, Math.max(0, sec / audioDuration)));
+                      }}
+                      onAddWaveformComment={addWaveformComment}
+                      onDeleteWaveformComment={deleteWaveformComment}
+                      onConvertCommentToTask={convertCommentToTask}
                     />
                   </Suspense>
                 ) : selectedCollectionId === 'mindmap' ? (
@@ -2485,11 +2600,24 @@ function App() {
         </div>
 
         {/* Wavesurfer Container */}
-        <div style={{ flex: 1, position: 'relative', overflow: 'visible', margin: '0 12px' }}>
+        <div style={{ flex: 1, position: 'relative', overflow: 'visible', margin: '0 12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ flex: 1, position: 'relative', overflow: 'visible', height: '100%' }}>
           <div
             className="player-waveform"
             ref={waveformRef}
+            title="Click to seek • Right-click anywhere to drop a SoundCloud-style comment"
             style={{ background: 'transparent', height: '100%', cursor: 'pointer' }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              if (!currentAudio) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const x = e.clientX - rect.left;
+              const percentage = Math.max(0, Math.min(1, x / rect.width));
+              const duration = audioDuration > 0 ? audioDuration : wavesurfer.current?.getDuration() || 0;
+              const time = duration > 0 ? percentage * duration : usePlayerTimeStore.getState().audioTime;
+              setNewMarkerTime(time);
+              setNewMarkerText('');
+            }}
             onClick={(e) => {
               if (e.shiftKey && wavesurfer.current && audioDuration > 0) {
                 const rect = e.currentTarget.getBoundingClientRect();
@@ -2502,119 +2630,223 @@ function App() {
             }}
           ></div>
 
-          {/* Markers Layer */}
+          {/* Markers / SoundCloud Comments Layer */}
           {(() => {
-            const playingProject = projects.find(p =>
-              p.wavFiles?.some(w => w.path === currentAudio?.path) ||
-              (currentAudio?.path && p.path && currentAudio.path.startsWith(p.path + '/'))
-            );
+            const playingProject =
+              (currentAudio?.projectId ? projects.find((p) => p.id === currentAudio.projectId) : undefined) ||
+              projects.find(
+                (p) =>
+                  p.wavFiles?.some((w) => w.path === currentAudio?.path) ||
+                  (currentAudio?.path && p.path && currentAudio.path.startsWith(p.path + '/'))
+              );
             const playingProjectId = playingProject?.id;
             const markers = playingProjectId && currentAudio ? dbData.projects[playingProjectId]?.markers?.[currentAudio.path] || [] : [];
+
+            const submitWaveformMarker = () => {
+              if (newMarkerTime === null || !playingProjectId || !currentAudio || !newMarkerText.trim()) return;
+              addWaveformComment(playingProjectId, currentAudio.path, newMarkerTime, newMarkerText.trim(), newMarkerAlsoTask);
+              setNewMarkerTime(null);
+              setNewMarkerText('');
+            };
+
+            const popoverPct =
+              newMarkerTime !== null && audioDuration > 0
+                ? Math.min(86, Math.max(14, (newMarkerTime / audioDuration) * 100))
+                : 50;
 
             return (
               <>
                 {markers.map((marker, idx) => {
-                  const leftPct = audioDuration > 0 ? (marker.time / audioDuration) * 100 : 0;
+                  const leftPct = audioDuration > 0 ? Math.min(99, Math.max(1, (marker.time / audioDuration) * 100)) : 0;
                   return (
                     <div
-                      key={idx}
+                      key={`${marker.time}-${idx}`}
                       className="marker-dot group"
                       style={{
                         position: 'absolute',
                         left: `${leftPct}%`,
-                        bottom: '0',
-                        width: '8px',
-                        height: '8px',
-                        marginLeft: '-4px',
+                        bottom: '2px',
+                        width: '10px',
+                        height: '10px',
+                        marginLeft: '-5px',
                         background: 'var(--accent)',
+                        border: '2px solid var(--bg-panel)',
                         borderRadius: '50%',
                         cursor: 'pointer',
-                        zIndex: 10
+                        zIndex: 12,
+                        boxShadow: '0 0 8px color-mix(in srgb, var(--accent) 65%, transparent)',
                       }}
                       onClick={(e) => {
                         e.stopPropagation();
                         if (audioDuration > 0) wavesurfer.current?.seekTo(marker.time / audioDuration);
                       }}
                     >
-                      <div className="marker-tooltip" style={{
-                        position: 'absolute',
-                        bottom: '12px',
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        background: 'rgba(0,0,0,0.8)',
-                        color: '#fff',
-                        padding: '4px 8px',
-                        borderRadius: '4px',
-                        fontSize: '11px',
-                        whiteSpace: 'nowrap',
-                        opacity: 0,
-                        pointerEvents: 'none',
-                        transition: 'opacity 160ms var(--ease-out)',
-                        zIndex: 30
-                      }}>
-                        {marker.text}
+                      <div
+                        className="marker-tooltip"
+                        style={{
+                          position: 'absolute',
+                          bottom: '16px',
+                          left: '50%',
+                          transform: 'translateX(-50%)',
+                          background: 'var(--bg-panel)',
+                          color: 'var(--text-main)',
+                          border: '1px solid var(--panel-border)',
+                          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
+                          padding: '6px 10px',
+                          borderRadius: '8px',
+                          fontSize: '11px',
+                          whiteSpace: 'nowrap',
+                          opacity: 0,
+                          pointerEvents: 'none',
+                          transition: 'opacity 160ms var(--ease-out)',
+                          zIndex: 40,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                        }}
+                      >
+                        <span style={{ fontWeight: 700, color: 'var(--accent)' }}>@{formatClockTime(marker.time)}</span>
+                        <span>{marker.text}</span>
+                        {playingProjectId && (
+                          <>
+                            <button
+                              type="button"
+                              title="Convert to Track Task"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                convertCommentToTask(playingProjectId, marker);
+                              }}
+                              style={{
+                                background: 'var(--overlay-1)',
+                                border: '1px solid var(--panel-border)',
+                                borderRadius: '4px',
+                                padding: '1px 5px',
+                                fontSize: '10px',
+                                color: 'var(--accent)',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              +Task
+                            </button>
+                            <button
+                              type="button"
+                              title="Delete comment"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (currentAudio) deleteWaveformComment(playingProjectId, currentAudio.path, idx);
+                              }}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                color: 'var(--text-muted)',
+                                cursor: 'pointer',
+                                padding: '0 2px',
+                                fontSize: '12px',
+                                lineHeight: 1,
+                              }}
+                            >
+                              ×
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   );
                 })}
 
-                {/* New Marker Input */}
+                {/* SoundCloud-Style Right-Click Comment Popover */}
                 {newMarkerTime !== null && playingProjectId && currentAudio && (
-                  <div style={{
-                    position: 'absolute',
-                    left: `${(newMarkerTime / audioDuration) * 100}%`,
-                    bottom: '12px',
-                    transform: 'translateX(-50%)',
-                    zIndex: 20,
-                    background: 'rgba(0,0,0,0.9)',
-                    padding: '6px',
-                    borderRadius: '6px',
-                    border: '1px solid var(--accent)',
-                    display: 'flex',
-                    gap: '4px'
-                  }}>
-                    <Input
-                      autoFocus
-                      className="input"
-                      style={{ fontSize: '11px', padding: '2px 6px', width: '120px' }}
-                      placeholder="Note... (Enter to save)"
-                      value={newMarkerText}
-                      onChange={(e) => setNewMarkerText(e.target.value)}
-                      onKeyDown={(e) => {
-                        e.stopPropagation();
-                        if (e.key === 'Enter' && newMarkerText.trim()) {
-                          const projectData = dbData.projects[playingProjectId] || { active: false, hidden: false, status: '', colorTag: '', heart: false };
-                          const projectMarkers = projectData.markers || {};
-                          const trackMarkers = projectMarkers[currentAudio.path] || [];
-
-                          const newMarker = { time: newMarkerTime, text: newMarkerText.trim() };
-                          const updatedMarkers = { ...projectMarkers, [currentAudio.path]: [...trackMarkers, newMarker] };
-
-                          const updatedDb = {
-                            ...dbData,
-                            projects: {
-                              ...dbData.projects,
-                              [playingProjectId]: {
-                                ...projectData,
-                                markers: updatedMarkers
-                              }
-                            }
-                          };
-
-                          setDbData(updatedDb);
-                          saveDb(updatedDb);
-                          setNewMarkerTime(null);
-                        } else if (e.key === 'Escape') {
-                          setNewMarkerTime(null);
-                        }
-                      }}
-                      onBlur={() => setNewMarkerTime(null)}
-                    />
+                  <div
+                    role="dialog"
+                    aria-label="Waveform Comment Popover"
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      position: 'absolute',
+                      left: `${popoverPct}%`,
+                      bottom: '54px',
+                      transform: 'translateX(-50%)',
+                      zIndex: 50,
+                      background: 'var(--bg-panel)',
+                      padding: '10px 12px',
+                      borderRadius: '12px',
+                      border: '1px solid var(--accent)',
+                      boxShadow: '0 14px 36px rgba(0, 0, 0, 0.55)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                      width: '260px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11px' }}>
+                      <span style={{ fontWeight: 700, color: 'var(--accent)' }}>
+                        💬 Comment @ {formatClockTime(newMarkerTime)}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Close comment popover"
+                        onClick={() => setNewMarkerTime(null)}
+                        style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '2px' }}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <Input
+                        autoFocus
+                        aria-label="Waveform comment text"
+                        className="input"
+                        style={{ fontSize: '12px', padding: '4px 8px', flex: 1 }}
+                        placeholder="Drop a mix note..."
+                        value={newMarkerText}
+                        onChange={(e) => setNewMarkerText(e.target.value)}
+                        onKeyDown={(e) => {
+                          e.stopPropagation();
+                          if (e.key === 'Enter') {
+                            submitWaveformMarker();
+                          } else if (e.key === 'Escape') {
+                            setNewMarkerTime(null);
+                          }
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        className="button primary"
+                        onClick={submitWaveformMarker}
+                        style={{ fontSize: '11px', height: '30px', padding: '0 10px' }}
+                      >
+                        Post
+                      </Button>
+                    </div>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={newMarkerAlsoTask}
+                        onChange={(e) => setNewMarkerAlsoTask(e.target.checked)}
+                        style={{ accentColor: 'var(--accent)' }}
+                      />
+                      Also add as Track Task
+                    </label>
                   </div>
                 )}
               </>
             );
           })()}
+          </div>
+          {currentAudio && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Comment at playhead"
+              title="Drop waveform comment at current playhead (or right-click anywhere on the wave)"
+              onClick={() => {
+                setNewMarkerTime(usePlayerTimeStore.getState().audioTime);
+                setNewMarkerText('');
+              }}
+              style={{ flexShrink: 0, width: 30, height: 30 }}
+            >
+              <MessageSquarePlus size={15} color="var(--accent)" />
+            </Button>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginLeft: '12px' }}>

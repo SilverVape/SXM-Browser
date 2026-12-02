@@ -95,6 +95,7 @@ Music producers accumulate hundreds of project folders containing `.als` and `.f
 | 13 | **Multi-Theme Engine, Cyanic Ocean & UI Architecture** | [13-theming-system-and-ui-architecture.md](./features/13-theming-system-and-ui-architecture.md) | `src/themes.css`, `src/index.css`, `src/Settings.tsx` | `Shipped` |
 | 14 | **Packaging, Bundled Python Venv & Distribution** | [14-packaging-and-distribution.md](./features/14-packaging-and-distribution.md) | `package.json`, `main.cjs`, `preload.cjs` | `Shipped` |
 | 15 | **Production Pipeline, Kanban Board & Track Tasks (Jira for Producers)** | [15-production-pipeline-kanban-and-tasks.md](./features/15-production-pipeline-kanban-and-tasks.md) | `src/types/production.ts`, `src/components/KanbanBoard.tsx`, `src/components/QuickSearchModal.tsx`, `src/App.tsx` | `Phase 1 Shipped` |
+| 16 | **SoundCloud-Style Waveform Comments & Listening Room** | [16-waveform-comments-and-listening-room.md](./features/16-waveform-comments-and-listening-room.md) | `src/components/ListeningRoom.tsx`, `src/App.tsx` | `Built (PR #4)` |
 
 ---
 
@@ -111,19 +112,25 @@ All product ideas, producer pain points, and upcoming phases live here. Move ide
 - [x] **Timestamped Mix Tasks & Templates**: Actionable checklist items that can stamp the live `@timestamp`, seek on click, and populate via `+ Mixdown` / `+ Release` 1-click templates.
 - [x] **Rich Markdown Notes**: Restored full Markdown typography (`h1–h4`, `strong`, `em`, `ul`/`ol`, `blockquote`, `code`/`pre`, `table`, `hr`, `del`), Write/Preview toggle, formatting toolbar, and interactive GFM task checkboxes (`- [ ]` ↔ `- [x]`).
 
-### Phase 2 — Producer Workflow Depth (`Planned`)
-- [ ] **Smart Bounce Ranking & Pin Primary Bounce**: Automatically prefer `_master` / `_mix` / newest export over raw stems/recordings, plus a 1-click Pin button to lock a project's default bounce.
-- [ ] **Loudness-Matched Reference Track A/B**: Drop any commercial reference `.wav`/`.mp3` onto a track and toggle A/B with automatic LUFS gain-matching so louder masters don't fool your ears.
-- [ ] **Collection Sprints & Release Deadlines**: Turn Collections (e.g., *Summer EP*) into real Sprints with target release dates, overall completion %, and overdue/urgent task rollups.
-- [ ] **Kanban Filters & Quick Actions**: Filter Kanban cards by Priority, Collection, or Search query, plus keyboard shortcuts (`1–6` to move stage, `T` to quick-add task at current playhead).
-- [ ] **Auto-Advance & Smart Prompts**: When all Mixdown tasks are checked off, suggest moving the track from `Mixing` → `Mastering`.
+### Phase 2 — "Finish Songs, Not Hard Drive Loops" Core (`In Progress`)
+- [x] **SoundCloud-Style Waveform Comments** ([#4](https://github.com/SilverVape/SXM-Browser/issues/4)): Right-click anywhere on the waveform to drop a timestamped comment pin directly on the wave; hover/click to preview & jump; 1-click convert any comment into an actionable Track Task.
+- [x] **Listening Room ("Loved & Focus" Player Mode)** ([#5](https://github.com/SilverVape/SXM-Browser/issues/5)): A dedicated, distraction-free streaming-style player interface (Spotify/SoundCloud feel for your own unreleased music) that ONLY plays your hearted/focus tracks — built for focused listening and rapid feedback without folder clutter.
+- [ ] **Visual EPs & Albums (Release Builder)** ([#6](https://github.com/SilverVape/SXM-Browser/issues/6)): Turn Collections into real visual EPs/Albums with custom cover art, drag-to-order tracklist, total runtime, BPM/Camelot flow visualizer, and per-track completion rings so you feel emotionally invested in shipping a cohesive body of work.
+- [ ] **Song Time Tracker & Studio Timer** ([#7](https://github.com/SilverVape/SXM-Browser/issues/7)): Track hours spent per song (auto-timer when launching the DAW + manual Focus/Pomodoro session timer) with a visual "Time Invested" meter (e.g., `2h 15m` logged) so you can see which songs actually have momentum and which need more hours.
+- [ ] **Smart Bounce Ranking & Pin Primary Bounce** ([#8](https://github.com/SilverVape/SXM-Browser/issues/8)): Automatically prefer `_master` / `_mix` / newest export over raw stems/recordings, plus a 1-click Pin button to lock a project's default bounce.
+- [ ] **Loudness-Matched Reference Track A/B** ([#9](https://github.com/SilverVape/SXM-Browser/issues/9)): Drop any commercial reference `.wav`/`.mp3` onto a track and toggle A/B with automatic LUFS gain-matching so louder masters don't fool your ears.
+- [ ] **Collection Sprints & Release Deadlines**: Target release dates, overall completion %, and overdue/urgent task rollups per EP/Album.
+- [ ] **Pipeline Shortcuts & Auto-Advance**: `1–6` to move stage, `T` to quick-add task at current playhead, and smart prompt to move `Mixing` → `Mastering` when all Mixdown tasks are checked off.
 
-### Phase 3 — Studio Collaboration & Polish (`Ideas Backlog`)
+### Phase 3 — Finishing Psychology & Studio Collaboration (`Ideas Backlog`)
+- [ ] **Active Focus Cap (WIP Limit)**: Cap active tracks to 3–5 at a time — nudges you to finish or archive before starting yet another 8-bar loop.
+- [ ] **Finish Line Readiness Ring (0–100%)**: Visual completion score per track based on bounce presence, mixdown checklist progress, LUFS target range, and release metadata.
+- [ ] **Session Exit Ritual ("Leave a Breadcrumb")**: When stopping a session timer, a 1-line prompt ("What's the very next thing to fix tomorrow?") saves as the top pinned task so you never lose momentum between sessions.
+- [ ] **Demo Roulette / Vault Triage**: Rapid Tinder-style review of forgotten >30-day-old projects (`Revive to Focus` vs `Archive`) so great ideas don't die silently on disk.
 - [ ] **Stem & Export Packager**: 1-click zip bundle of Final Master + Instrumental + Acapella + BPM/Key metadata sheet + Cover Art for labels/collaborators.
 - [ ] **Quick Voice Memo Capture**: Record a 15-second hum/lyric/mix idea directly from the mic into a track's `.sxm/` folder and attach it to a task or timestamp.
 - [ ] **Plugin Dependency Audit & Search**: Filter all projects using a specific VST (e.g., "show every track using Serum or FabFilter Pro-Q 3") and flag missing plugins before opening old projects.
 - [ ] **Version Diff Summary**: Compare two `.flp`/`.als` milestones to show BPM changes, added/removed plugins, and LUFS delta (`-11.2 → -8.4 LUFS`).
-- [ ] **Session Time Tracking (Auto-Timer)**: Automatically log active studio hours per track while the DAW process is running with that project open.
 - [ ] **Shareable Private Review Link**: Export a lightweight static HTML or cloud preview link with waveform + client/collaborator timestamped comments that sync back as Track Tasks.
 - [ ] **Ableton / FL Studio Smart Templates Launcher**: Create a new track directly from SXM Browser ("New Idea" button) using custom DAW templates, pre-tagged and added to the `Idea` column automatically.
 - [ ] **Audio Similarity & Harmonic Mashup Finder**: Recommend tracks in your vault with compatible BPM (±5%) and Camelot key for mashups, DJ sets, or album transitions.
