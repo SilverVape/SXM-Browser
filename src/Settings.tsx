@@ -125,6 +125,8 @@ export function SettingsModal({ dbData, setDbData, onClose, api, handleSelectThe
                     onChange={(e) => handleSelectTheme(e.target.value)}
                   >
                     <option value="cyanic">Cyanic Ocean (Web Inspiration)</option>
+                    <option value="nextwork">NextWork Leather (Warm Dark)</option>
+                    <option value="nextwork-light">NextWork Paper (Warm Light)</option>
                     <option value="slate">Slate (Default)</option>
                     <option value="te">Teenage Engineering</option>
                     <option value="monokai">Monokai Pro</option>
