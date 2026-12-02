@@ -35,6 +35,12 @@
   --img-outline: oklch(1 0 0 / 0.1);
   --radius: 0.625rem;
 
+  /* better-ui surface depth tokens (dark default; light overrides under .theme-te) */
+  --shadow-border: 0 0 0 1px oklch(1 0 0 / 0.08);
+  --shadow-border-hover: 0 0 0 1px oklch(1 0 0 / 0.13);
+  --shadow-elevated: 0 0 0 1px oklch(1 0 0 / 0.08), 0 24px 64px -12px rgba(0, 0, 0, 0.6), 0 8px 24px -8px rgba(0, 0, 0, 0.4);
+  --ease-ui: cubic-bezier(0.2, 0, 0, 1);
+
   /* Emil Kowalski Easing Tokens */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -864,10 +870,21 @@ h1, h2, h3, h4, h5, h6 {
   align-items: flex-start;
   gap: 8px;
 }
+.markdown-body li.task-list-item input[type="checkbox"],
+.markdown-body li.task-list-item .md-checkbox {
+  margin-right: 0;
+}
+.markdown-body li.task-list-item:has(input:checked) {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--text-muted) 50%, transparent);
+}
 .markdown-body input[type="checkbox"],
 .markdown-body .md-checkbox {
-  margin-top: 3px;
+  margin-top: 4px;
   margin-right: 6px;
+  width: 14px;
+  height: 14px;
   accent-color: var(--accent);
   cursor: pointer;
   flex-shrink: 0;
@@ -974,7 +991,189 @@ h1, h2, h3, h4, h5, h6 {
   font-weight: 600;
 }
 
-.marker-dot:hover .marker-tooltip { opacity: 1 !important; pointer-events: auto !important; }
+/* ----------------------------------------------------
+   better-ui SHARED POLISH UTILITIES (Phase 3)
+   ---------------------------------------------------- */
+
+/* Elevated card surface: shadow ring for depth instead of a structural border */
+.sx-surface {
+  box-shadow: var(--shadow-border);
+  transition-property: box-shadow, background-color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+.sx-surface.is-hoverable:hover {
+  box-shadow: var(--shadow-border-hover);
+}
+
+/* Kanban card: shadow-ring depth, accent ring on selection, press feedback */
+.kanban-card {
+  box-shadow: var(--shadow-border);
+  transition-property: box-shadow, background-color, opacity, scale;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+.kanban-card:hover {
+  box-shadow: var(--shadow-border-hover);
+}
+.kanban-card.is-selected,
+.kanban-card.is-selected:hover {
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.kanban-card:active {
+  scale: 0.98;
+}
+.kanban-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Compact icon button: visual 24-28px, pseudo-element extends hit area to >= 32px */
+.sx-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition-property: background-color, color, scale;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+.sx-icon-btn::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: inherit;
+}
+.sx-icon-btn:hover {
+  background: var(--overlay-2);
+  color: var(--text-main);
+}
+.sx-icon-btn:active {
+  scale: 0.96;
+}
+.sx-icon-btn.is-danger:hover {
+  background: color-mix(in srgb, var(--health-red, #ef4444) 16%, transparent);
+  color: var(--health-red, #ef4444);
+}
+.sx-icon-btn.size-28 {
+  width: 28px;
+  height: 28px;
+}
+.sx-icon-btn.size-28::after {
+  inset: -2px;
+}
+
+/* Pill / segmented filter chip: consistent 26px height, never cramped */
+.sx-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition-property: background-color, border-color, color, scale;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+.sx-pill:active {
+  scale: 0.96;
+}
+
+/* Images: neutral 1px inner outline for consistent edge depth */
+.sx-img-outline {
+  outline: 1px solid var(--img-outline);
+  outline-offset: -1px;
+}
+
+/* Keyboard key cap */
+.sx-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-family: var(--font-body, 'Inter', sans-serif);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-muted);
+  background: var(--overlay-1);
+  box-shadow: inset 0 -1px 0 var(--overlay-2), 0 0 0 1px var(--overlay-2);
+}
+
+/* Waveform comment markers: larger hit target, crisp hover lift, readable tooltip */
+.marker-dot {
+  outline: 0 solid color-mix(in srgb, var(--accent) 35%, transparent);
+  transition-property: outline-width;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+/* 10px dot -> 26px invisible hit target */
+.marker-dot::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 999px;
+}
+.marker-dot:hover,
+.marker-dot:focus-visible {
+  outline-width: 3px;
+}
+.marker-dot .marker-tooltip {
+  translate: 0 3px;
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  font-variant-numeric: tabular-nums;
+  transition-property: opacity, translate;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+/* Invisible bridge across the dot→tooltip gap so hover isn't lost on the way to its buttons */
+.marker-dot .marker-tooltip::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 10px;
+}
+.marker-dot:hover .marker-tooltip,
+.marker-dot:focus-visible .marker-tooltip { opacity: 1 !important; pointer-events: auto !important; translate: 0 0; }
+
+.theme-te {
+  --shadow-border: 0 0 0 1px var(--panel-border);
+  --shadow-border-hover: 0 0 0 1px var(--panel-border), 2px 2px 0 0 var(--panel-border);
+  --shadow-elevated: 0 0 0 2px var(--panel-border), 6px 6px 0 0 rgba(0, 0, 0, 1);
+}
+.theme-te .kanban-card.is-selected,
+.theme-te .kanban-card.is-selected:hover {
+  box-shadow: 0 0 0 2px var(--accent), 2px 2px 0 0 var(--panel-border);
+}
+.theme-te .sx-kbd {
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--panel-border);
+}
+.theme-te .readiness-ring-arc {
+  /* Darken pastel arc colors so they keep >= 3:1 against the light beige surface */
+  stroke: color-mix(in srgb, currentColor 70%, #000);
+}
 
 @layer base {
   * {
@@ -1026,6 +1225,25 @@ h1, h2, h3, h4, h5, h6 {
   border-radius: 2px;
   background: #fff;
   color: #000;
+}
+
+.theme-te .note-input,
+.theme-te .collection-select {
+  border: 2px solid var(--panel-border);
+  border-radius: 2px;
+  background: #fff;
+  color: var(--text-main);
+}
+
+.theme-te .collection-select option {
+  background: #fff;
+  color: var(--text-main);
+}
+
+.theme-te .marker-dot .marker-tooltip {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-radius: 4px;
 }
 
 .theme-te .input:focus-visible {

@@ -110,12 +110,16 @@ export const DemoRouletteModal: React.FC<DemoRouletteModalProps> = ({
         role="dialog"
         aria-label="Demo Roulette"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onClose();
+        }}
         style={{
           width: 'min(520px, 94vw)',
           background: 'var(--bg-panel)',
-          border: '1px solid var(--panel-border)',
+          backdropFilter: 'blur(24px) saturate(180%)',
+          WebkitBackdropFilter: 'blur(24px) saturate(180%)',
           borderRadius: '18px',
-          boxShadow: '0 24px 64px rgba(0,0,0,0.6)',
+          boxShadow: 'var(--shadow-elevated)',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
@@ -127,15 +131,15 @@ export const DemoRouletteModal: React.FC<DemoRouletteModalProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '14px 18px',
+            padding: '14px 16px 14px 18px',
             borderBottom: '1px solid var(--panel-border)',
             background: 'var(--overlay-1)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Dices size={18} color="var(--accent)" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+            <Dices size={18} color="var(--accent)" style={{ flexShrink: 0 }} />
             <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)' }}>Demo Roulette</span>
-            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+            <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
               • {candidates.length} in vault {triagedCount > 0 ? `• ${triagedCount} triaged` : ''}
             </span>
           </div>
@@ -143,45 +147,49 @@ export const DemoRouletteModal: React.FC<DemoRouletteModalProps> = ({
             type="button"
             aria-label="Close Demo Roulette"
             onClick={onClose}
-            style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '4px' }}
+            className="sx-icon-btn size-28"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
 
         {/* Body */}
         {current ? (
-          <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: '16px', alignItems: 'center', textAlign: 'center' }}>
+          <div style={{ padding: '24px 20px 20px', display: 'flex', flexDirection: 'column', gap: '16px', alignItems: 'center', textAlign: 'center' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
               <span
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  height: '22px',
                   fontSize: '11px',
                   fontWeight: 700,
+                  lineHeight: 1,
                   color: stageMeta.color,
                   background: stageMeta.bg,
-                  padding: '3px 9px',
+                  padding: '0 9px',
                   borderRadius: '999px',
                 }}
               >
                 {stage}
               </span>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 <Clock size={11} /> Untouched {daysAgo}d
               </span>
-              {current.bpm && <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>• {current.bpm} BPM</span>}
+              {current.bpm && <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>• {current.bpm} BPM</span>}
               {(info?.key || current.detectedKey) && (
                 <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>• {info?.key || current.detectedKey}</span>
               )}
             </div>
 
-            <div>
+            <div style={{ maxWidth: '100%' }}>
               <div
                 className={privacyMode ? 'privacy-blur' : ''}
-                style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.02em' }}
+                style={{ fontSize: '22px', fontWeight: 800, lineHeight: 1.25, color: 'var(--text-main)', letterSpacing: '-0.02em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
               >
                 {current.name}
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {current.topFolder || 'Root'} • {bounce ? bounce.name : 'No bounce exported yet'}
               </div>
             </div>
@@ -191,19 +199,25 @@ export const DemoRouletteModal: React.FC<DemoRouletteModalProps> = ({
                 className="button primary"
                 aria-label={isThisPlaying ? 'Pause roulette track' : 'Play roulette track'}
                 onClick={() => onTogglePlay(bounce.path, bounce.name, current.id)}
-                style={{ height: '42px', padding: '0 24px', borderRadius: '999px', gap: '8px', fontSize: '14px' }}
+                style={{ height: '42px', padding: '0 24px 0 21px', borderRadius: '999px', gap: '8px', fontSize: '14px', justifyContent: 'center' }}
               >
-                {isThisLoading ? <Loader2 size={16} className="spin" /> : isThisPlaying ? <Pause size={16} /> : <Play size={16} />}
+                {isThisLoading ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : isThisPlaying ? (
+                  <Pause size={16} fill="currentColor" />
+                ) : (
+                  <Play size={16} fill="currentColor" style={{ transform: 'translateX(1px)' }} />
+                )}
                 {isThisPlaying ? 'Pause Preview' : 'Audition Track'}
               </Button>
             ) : (
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontStyle: 'italic', padding: '6px 0' }}>
                 No bounce found — revive to render or archive to clear clutter.
               </div>
             )}
 
             {/* Triage Actions */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', width: '100%', marginTop: '8px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', width: '100%', marginTop: '6px' }}>
               <Button
                 variant="secondary"
                 aria-label="Archive track"
@@ -212,7 +226,7 @@ export const DemoRouletteModal: React.FC<DemoRouletteModalProps> = ({
                   setTriagedCount((n) => n + 1);
                   advance();
                 }}
-                style={{ gap: '6px', color: '#94a3b8' }}
+                style={{ height: '36px', borderRadius: '10px', gap: '6px', padding: '0 12px 0 10px', justifyContent: 'center', color: 'var(--text-muted)' }}
               >
                 <Archive size={14} /> Archive
               </Button>
@@ -220,7 +234,7 @@ export const DemoRouletteModal: React.FC<DemoRouletteModalProps> = ({
                 variant="secondary"
                 aria-label="Skip track"
                 onClick={advance}
-                style={{ gap: '6px' }}
+                style={{ height: '36px', borderRadius: '10px', gap: '6px', padding: '0 12px 0 10px', justifyContent: 'center' }}
               >
                 <SkipForward size={14} /> Skip
               </Button>
@@ -232,7 +246,7 @@ export const DemoRouletteModal: React.FC<DemoRouletteModalProps> = ({
                   setTriagedCount((n) => n + 1);
                   advance();
                 }}
-                style={{ gap: '6px' }}
+                style={{ height: '36px', borderRadius: '10px', gap: '6px', padding: '0 12px 0 10px', justifyContent: 'center' }}
               >
                 <Flame size={14} /> Revive
               </Button>
