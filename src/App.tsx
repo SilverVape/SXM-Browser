@@ -2332,7 +2332,7 @@ function App() {
                               >
                                 {bounces.map((w, i) => (
                                   <option key={i} value={w.path}>
-                                    {selectedDbInfo?.pinnedBouncePath === w.path ? '📌 ' : ''}{w.name}
+                                    {selectedDbInfo?.pinnedBouncePath === w.path ? '[Pinned] ' : ''}{w.name}
                                   </option>
                                 ))}
                               </select>
@@ -2410,7 +2410,7 @@ function App() {
                       const goalSec = selectedDbInfo?.timeGoalSeconds || 36000;
                       const pct = Math.min(100, Math.round((liveSec / goalSec) * 100));
                       return (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 12px', borderRadius: '10px', background: 'var(--overlay-1)', boxShadow: 'var(--shadow-border)' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '14px', borderTop: '1px solid var(--panel-border)' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                             <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '6px', fontVariantNumeric: 'tabular-nums' }}>
                               <Timer size={13} color="var(--accent)" />
@@ -2879,7 +2879,7 @@ function App() {
                     {inspectorTab === 'versions' && (
                       <>
                     {/* Loudness-Matched Reference Track A/B (#9) */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', borderRadius: '10px', background: 'var(--overlay-1)', border: '1px solid var(--panel-border)' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingBottom: '14px', borderBottom: '1px solid var(--panel-border)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                           <Sliders size={13} color="var(--accent)" /> Reference Track A/B
@@ -3264,7 +3264,7 @@ function App() {
                         borderRadius: '50%',
                         cursor: 'pointer',
                         zIndex: 12,
-                        boxShadow: '0 0 8px color-mix(in srgb, var(--accent) 65%, transparent)',
+                        boxShadow: '0 2px 5px rgba(0, 0, 0, 0.45)',
                       }}
                       onClick={(e) => {
                         e.stopPropagation();

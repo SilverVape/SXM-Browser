@@ -230,10 +230,36 @@ h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-body, 'Inter', sans-serif);
   font-size: 13px;
   font-weight: 500;
-  transition: background-color 160ms var(--ease-out), transform 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+  transition: background-color 140ms var(--ease-out), transform 120ms var(--ease-out), box-shadow 140ms var(--ease-out), border-color 140ms var(--ease-out);
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Themed browser surfaces (Impeccable craft-floor) */
+::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--text-main);
+}
+
+input,
+textarea {
+  caret-color: var(--accent);
+}
+
+a {
+  text-underline-offset: 3px;
+}
+
+button:focus-visible,
+select:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
 }
 
 .button:hover {

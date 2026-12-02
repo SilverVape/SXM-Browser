@@ -214,7 +214,7 @@ export const ListeningRoom: React.FC<ListeningRoomProps> = ({
               Listening Room
             </div>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-              Distraction-free playback for the tracks you love and want to finish. Right-click the waveform below to pin comments.
+              Curated playback • Right-click waveform to pin comments
             </div>
           </div>
         </div>
@@ -269,8 +269,7 @@ export const ListeningRoom: React.FC<ListeningRoomProps> = ({
               position: 'relative',
               borderRadius: '18px',
               overflow: 'hidden',
-              background:
-                'radial-gradient(circle at 18% 20%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%), var(--overlay-1)',
+              background: 'var(--bg-panel)',
               padding: '18px',
               display: 'flex',
               flexDirection: 'column',

@@ -156,8 +156,7 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
           flexWrap: 'wrap',
           padding: '20px',
           borderRadius: '18px',
-          background:
-            'radial-gradient(circle at 12% 20%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 55%), var(--overlay-1)',
+          background: 'var(--bg-panel)',
         }}
       >
         {/* Cover Art Box */}
