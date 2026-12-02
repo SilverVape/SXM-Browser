@@ -1256,14 +1256,14 @@ function App() {
       <div className="content-area">
         <div className="topbar">
           <div className="search-bar">
-            <Search size={18} />
+            <Search size={15} />
             <Input
               ref={searchInputRef}
               type="text"
               aria-label="Search projects"
-              placeholder="Search songs, folders, BPM, key, tags, plugins..."
+              placeholder="Search songs, BPM, key, tags..."
               className="input"
-              style={{ background: 'transparent', border: 'none', paddingRight: '58px' }}
+              style={{ background: 'transparent', border: 'none', fontSize: '13px' }}
               value={search}
               spellCheck={false}
               onChange={e => handleSearchChange(e.target.value)}
@@ -1278,21 +1278,16 @@ function App() {
                 type="button"
                 aria-label="Clear search"
                 onClick={() => setSearch('')}
+                className="sx-icon-btn"
                 style={{
-                  position: 'absolute',
-                  right: '10px',
+                  width: 22,
+                  height: 22,
+                  borderRadius: '5px',
                   background: 'var(--overlay-2)',
-                  border: 'none',
-                  borderRadius: '6px',
-                  padding: '3px',
-                  cursor: 'pointer',
-                  color: 'var(--text-muted)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  flexShrink: 0,
                 }}
               >
-                <X size={13} />
+                <X size={12} />
               </button>
             ) : (
               <button
@@ -1300,17 +1295,13 @@ function App() {
                 aria-label="Open Quick Song Finder"
                 title="Quick Song Finder (⌘K)"
                 onClick={() => setIsQuickSearchOpen(true)}
+                className="sx-kbd"
                 style={{
-                  position: 'absolute',
-                  right: '8px',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  padding: '2px 7px',
-                  borderRadius: '6px',
-                  background: 'var(--overlay-1)',
-                  border: '1px solid var(--panel-border)',
-                  color: 'var(--text-muted)',
+                  flexShrink: 0,
                   cursor: 'pointer',
+                  height: '22px',
+                  padding: '0 6px',
+                  fontSize: '11px',
                 }}
               >
                 ⌘K
@@ -1318,13 +1309,14 @@ function App() {
             )}
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', fontSize: '13px', color: 'var(--text-muted)' }}>
-            <span style={{ display: 'flex', alignItems: 'center' }}>
-              <Folder size={14} style={{ marginRight: '4px' }} /> {filteredProjects.length}/{projects.length}
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '12px', color: 'var(--text-muted)' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', fontVariantNumeric: 'tabular-nums', paddingRight: '2px' }}>
+              <Folder size={13} style={{ marginRight: '5px' }} /> {filteredProjects.length}/{projects.length}
             </span>
 
             <select
               className="collection-select"
+              style={{ height: '34px', padding: '0 10px', fontSize: '12px' }}
               value={smartFilter}
               onChange={e => setSmartFilter(e.target.value as any)}
               title="Smart Filter Preset"
@@ -1339,6 +1331,7 @@ function App() {
 
             <select
               className="collection-select"
+              style={{ height: '34px', padding: '0 10px', fontSize: '12px' }}
               value={filterStatus}
               onChange={e => setFilterStatus(e.target.value)}
               title="Filter by Production Stage"
@@ -1351,6 +1344,7 @@ function App() {
 
             <Button
               className={`button ${hideDone ? 'primary' : ''}`}
+              style={{ height: '34px', padding: '0 12px', fontSize: '12px' }}
               onClick={() => setHideDone(!hideDone)}
             >
               Hide Done
@@ -1435,6 +1429,7 @@ function App() {
         <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
           {/* Left Navigation Sidebar */}
           <div className="left-sidebar">
+            <div className="left-sidebar-scroll sx-scroll-fade-bottom">
             <div
               role="button"
               tabIndex={0}
@@ -1617,9 +1612,16 @@ function App() {
                 ));
               })()}
             </div>
+            </div>
           </div>
 
-          <div className="main-content" style={{ overflowY: selectedCollectionId === 'dashboard' ? 'auto' : 'hidden' }}>
+          <div
+            className={`main-content ${selectedCollectionId === 'dashboard' ? 'sx-scroll-fade-y' : ''}`}
+            style={{
+              overflowY: selectedCollectionId === 'dashboard' ? 'auto' : 'hidden',
+              padding: selectedCollectionId === 'mindmap' ? 0 : selectedCollectionId === 'dashboard' ? '20px 24px 64px' : undefined,
+            }}
+          >
             {wipWarning && (
               <div
                 role="status"
@@ -1907,10 +1909,14 @@ function App() {
                       <div></div> {/* Eye */}
                     </div>
 
-                    <div style={{ flex: 1, minHeight: 0 }}>
+                    <div className="sx-scroll-fade-y" style={{ flex: 1, minHeight: 0 }}>
                       <Virtuoso
                         style={{ height: '100%', overflowX: 'hidden', overflowY: 'scroll' }}
                         data={filteredProjects}
+                        components={{
+                          Header: () => <div style={{ height: 8 }} />,
+                          Footer: () => <div style={{ height: 60 }} />,
+                        }}
                         itemContent={(_, project) => {
                           const dbInfo = dbData.projects[project.id] || {};
                           const stage = normalizeStage(dbInfo.status);

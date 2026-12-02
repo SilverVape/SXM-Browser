@@ -207,28 +207,23 @@ export const ProjectGraph: React.FC<ProjectGraphProps> = ({ projects, onProjectC
 
   return (
     <div ref={containerRef} style={{ width: '100%', height: '100%', background: 'transparent', position: 'relative', overflow: 'hidden' }}>
-      <ForceGraph2D
-        ref={graphRef}
-        width={dimensions.width}
-        height={dimensions.height}
-        graphData={graphData}
-        cooldownTicks={120}
-        d3AlphaDecay={0.04}
-        nodeLabel="fullName"
-        nodeCanvasObject={paintNode}
-        onNodeClick={handleNodeClick}
-        linkColor={() => themeColors.link}
-        linkWidth={1}
-        backgroundColor="transparent"
-      />
-      {/* Edge Gradient Overlay */}
-      <div style={{
-        position: 'absolute',
-        top: 0, left: 0, right: 0, bottom: 0,
-        pointerEvents: 'none',
-        background: 'radial-gradient(ellipse at center, transparent 70%, var(--bg-color) 100%)'
-      }} />
-      <div style={{ position: 'absolute', top: 20, left: 20, pointerEvents: 'none' }}>
+      <div className="sx-canvas-vignette" style={{ width: '100%', height: '100%' }}>
+        <ForceGraph2D
+          ref={graphRef}
+          width={dimensions.width}
+          height={dimensions.height}
+          graphData={graphData}
+          cooldownTicks={120}
+          d3AlphaDecay={0.04}
+          nodeLabel="fullName"
+          nodeCanvasObject={paintNode}
+          onNodeClick={handleNodeClick}
+          linkColor={() => themeColors.link}
+          linkWidth={1}
+          backgroundColor="transparent"
+        />
+      </div>
+      <div style={{ position: 'absolute', top: 20, left: 24, pointerEvents: 'none' }}>
         <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '24px' }}>Project Mind Map</h2>
         <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginTop: 4 }}>
           {graphData.nodes.filter(n => n.group === 'project').length} Projects • {graphData.nodes.filter(n => n.group === 'tag').length} Tags

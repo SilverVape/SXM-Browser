@@ -173,14 +173,14 @@ export const ListeningRoom: React.FC<ListeningRoomProps> = ({
 
   return (
     <div
-      className="listening-room"
+      className="listening-room sx-scroll-fade-y"
       style={{
         display: 'flex',
         flexDirection: 'column',
         gap: '16px',
         height: '100%',
         overflowY: 'auto',
-        padding: '4px 4px 20px',
+        padding: '10px 4px 64px',
       }}
     >
       {/* Header & Filter Pills */}
