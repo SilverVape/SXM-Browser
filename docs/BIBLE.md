@@ -132,5 +132,5 @@ All product ideas, producer pain points, and upcoming phases live here. Move ide
 - [ ] **Plugin Dependency Audit & Search**: Filter all projects using a specific VST (e.g., "show every track using Serum or FabFilter Pro-Q 3") and flag missing plugins before opening old projects.
 - [ ] **Version Diff Summary**: Compare two `.flp`/`.als` milestones to show BPM changes, added/removed plugins, and LUFS delta (`-11.2 → -8.4 LUFS`).
 - [ ] **Shareable Private Review Link**: Export a lightweight static HTML or cloud preview link with waveform + client/collaborator timestamped comments that sync back as Track Tasks.
-- [ ] **Ableton / FL Studio Smart Templates Launcher**: Create a new track directly from SXM Browser ("New Idea" button) using custom DAW templates, pre-tagged and added to the `Idea` column automatically.
+- [x] **Ableton / FL Studio Smart Templates Launcher**: Create a new track directly inside any EP/Album Release Builder (`New Song` → Ableton `.als` or FL Studio `.flp` built-in empty template), auto-organized into `<ProjectsDir>/<Collection>/<Song>/`, added to the tracklist, and launched directly in the DAW.
 - [ ] **Audio Similarity & Harmonic Mashup Finder**: Recommend tracks in your vault with compatible BPM (±5%) and Camelot key for mashups, DJ sets, or album transitions.

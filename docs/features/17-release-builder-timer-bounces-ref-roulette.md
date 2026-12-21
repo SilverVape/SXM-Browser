@@ -48,3 +48,4 @@ To turn SXM Browser into a true **Creator OS for finishing music** (not just org
 
 ## 4. Changelog
 - **2026-12-02**: Built, E2E-verified, and shipped all Phase 2B + Phase 3 features (#6–#11) in PR #13.
+- **2026-12-21**: Added `create-daw-project` IPC handler (`main.cjs`/`preload.cjs`) + `New Song` inline DAW template creator (`Ableton (.als)` / `FL Studio (.flp)`) and per-track `Open in DAW` buttons inside `ReleaseBuilder.tsx`; built macOS `.app` and installed into `/Applications/SXM Browser.app`.
