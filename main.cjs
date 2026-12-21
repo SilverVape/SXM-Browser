@@ -201,6 +201,86 @@ ipcMain.handle('launch-ableton', async (event, filePath) => {
   return { success: true };
 });
 
+function findDawTemplate(daw) {
+  try {
+    const apps = fs.readdirSync('/Applications');
+    if (daw === 'ableton') {
+      const abletonApps = apps.filter(a => a.startsWith('Ableton Live') && a.endsWith('.app')).sort().reverse();
+      for (const appName of abletonApps) {
+        const candidates = [
+          path.join('/Applications', appName, 'Contents/App-Resources/Builtin/Templates/DefaultLiveSet.als'),
+          path.join('/Applications', appName, 'Contents/App-Resources/Core Library/Templates/8-Track Template.als'),
+        ];
+        for (const c of candidates) {
+          if (fs.existsSync(c)) return c;
+        }
+      }
+    } else {
+      const flApps = apps.filter(a => a.startsWith('FL Studio') && a.endsWith('.app')).sort().reverse();
+      for (const appName of flApps) {
+        const candidates = [
+          path.join('/Applications', appName, 'Contents/Resources/FL/Data/Templates/Empty/Empty.flp'),
+          path.join('/Applications', appName, 'Contents/Resources/FL/Data/Templates/Minimal/Empty/Empty.flp'),
+        ];
+        for (const c of candidates) {
+          if (fs.existsSync(c)) return c;
+        }
+      }
+    }
+  } catch (err) {
+    console.error('Error finding DAW template:', err);
+  }
+  return null;
+}
+
+ipcMain.handle('create-daw-project', async (event, payload) => {
+  try {
+    const { baseDir, folderName, songName, daw = 'fl-studio', openNow = true } = payload || {};
+    if (!baseDir || !songName || !songName.trim()) {
+      return { success: false, error: 'Missing projects folder or song name.' };
+    }
+    const sanitize = (s) => s.trim().replace(/[<>:"/\\|?*\x00-\x1F]/g, '').replace(/\.+$/g, '').trim();
+    const safeSong = sanitize(songName);
+    const safeFolder = folderName ? sanitize(folderName) : '';
+    if (!safeSong) {
+      return { success: false, error: 'Invalid song name.' };
+    }
+
+    const ext = daw === 'ableton' ? '.als' : '.flp';
+    const templatePath = findDawTemplate(daw);
+    if (!templatePath) {
+      return {
+        success: false,
+        error: `Could not find an installed ${daw === 'ableton' ? 'Ableton Live' : 'FL Studio'} template in /Applications.`,
+      };
+    }
+
+    const projectDir = safeFolder
+      ? path.join(baseDir, safeFolder, safeSong)
+      : path.join(baseDir, safeSong);
+    const projectFilePath = path.join(projectDir, `${safeSong}${ext}`);
+
+    if (fs.existsSync(projectFilePath)) {
+      if (openNow) await shell.openPath(projectFilePath);
+      return { success: true, projectDir, projectFilePath, alreadyExists: true };
+    }
+
+    fs.mkdirSync(projectDir, { recursive: true });
+    fs.copyFileSync(templatePath, projectFilePath);
+
+    if (openNow) {
+      const err = await shell.openPath(projectFilePath);
+      if (err) {
+        return { success: true, projectDir, projectFilePath, openError: err };
+      }
+    }
+    return { success: true, projectDir, projectFilePath };
+  } catch (err) {
+    console.error('Error creating DAW project:', err);
+    return { success: false, error: err.message };
+  }
+});
+
 ipcMain.handle('select-directory', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openDirectory']

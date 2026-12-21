@@ -1866,6 +1866,45 @@ function App() {
                                   updateCollection(cid, { projects: col.projects.filter(id => id !== pid) });
                                 }
                               }}
+                              onOpenInDaw={(proj) => {
+                                const target = proj.projectFilePath || proj.projectFiles?.[0]?.path || proj.path;
+                                incrementProjectStat(proj.id, 'opens');
+                                startTrackTimer(proj.id);
+                                if (api) api.launchAbleton(target);
+                              }}
+                              onCreateNewSong={async (cid, songName, daw, openNow) => {
+                                if (!api?.createDawProject) return;
+                                const baseDir = (dbData.scanPaths && dbData.scanPaths[0]) || dbData.projectsDir;
+                                if (!baseDir) {
+                                  alert('Please select a Projects Folder in Settings first.');
+                                  return;
+                                }
+                                const col = (dbData.collections || []).find(c => c.id === cid);
+                                const res = await api.createDawProject({
+                                  baseDir,
+                                  folderName: col?.name || '',
+                                  songName,
+                                  daw,
+                                  openNow,
+                                });
+                                if (!res?.success) {
+                                  alert('Could not create song: ' + (res?.error || 'Unknown error'));
+                                  return;
+                                }
+                                const pathsToScan = (dbData.scanPaths && dbData.scanPaths.length > 0)
+                                  ? dbData.scanPaths
+                                  : (dbData.projectsDir ? [dbData.projectsDir] : []);
+                                const scanned: Project[] = await api.scanProjects(pathsToScan);
+                                setProjects(scanned);
+                                const createdProj = scanned.find(
+                                  p => p.projectFilePath === res.projectFilePath || p.path === res.projectDir || p.projectFiles?.some(f => f.path === res.projectFilePath)
+                                );
+                                if (createdProj && col && !col.projects.includes(createdProj.id)) {
+                                  updateCollection(cid, { projects: [...col.projects, createdProj.id] });
+                                  setSelectedProjectId(createdProj.id);
+                                  if (openNow) startTrackTimer(createdProj.id);
+                                }
+                              }}
                             />
                           </Suspense>
                         </div>

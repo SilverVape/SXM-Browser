@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openNotesWindow: () => ipcRenderer.invoke('open-notes-window'),
   openInFinder: (filePath) => ipcRenderer.invoke('open-in-finder', filePath),
   launchAbleton: (filePath) => ipcRenderer.invoke('launch-ableton', filePath),
+  createDawProject: (payload) => ipcRenderer.invoke('create-daw-project', payload),
   scanProjects: (dirPaths) => ipcRenderer.invoke('scan-projects', dirPaths),
   analyzeAudio: (dir, wavPath, created) => ipcRenderer.invoke('analyze-audio', dir, wavPath, created),
   getDbData: () => ipcRenderer.invoke('get-db-data'),

@@ -13,6 +13,8 @@ import {
   Sparkles,
   Check,
   Zap,
+  ExternalLink,
+  Music2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ReadinessRing } from './ReadinessRing';
@@ -41,6 +43,8 @@ interface ReleaseBuilderProps {
   onUpdateCollection: (collectionId: string, patch: Partial<Collection>) => void;
   onAddTrackToCollection: (collectionId: string, projectId: string) => void;
   onRemoveTrackFromCollection: (collectionId: string, projectId: string) => void;
+  onCreateNewSong: (collectionId: string, songName: string, daw: 'ableton' | 'fl-studio', openNow: boolean) => Promise<void>;
+  onOpenInDaw: (project: Project) => void;
 }
 
 export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
@@ -58,10 +62,16 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
   onUpdateCollection,
   onAddTrackToCollection,
   onRemoveTrackFromCollection,
+  onCreateNewSong,
+  onOpenInDaw,
 }) => {
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const [showAddTrack, setShowAddTrack] = useState(false);
+  const [showNewSong, setShowNewSong] = useState(false);
+  const [newSongName, setNewSongName] = useState('');
+  const [newSongDaw, setNewSongDaw] = useState<'fl-studio' | 'ableton'>('ableton');
+  const [isCreatingSong, setIsCreatingSong] = useState(false);
 
   // Order projects according to collection.projects array
   const orderedTracks = useMemo(() => {
@@ -323,14 +333,139 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
             <Play size={14} fill="currentColor" style={{ transform: 'translateX(1px)' }} /> Play Release
           </Button>
           <Button
-            variant="secondary"
-            onClick={() => setShowAddTrack((prev) => !prev)}
+            className="button primary"
+            onClick={() => {
+              setShowNewSong((prev) => !prev);
+              setShowAddTrack(false);
+            }}
             style={{ height: '32px', padding: '0 14px 0 12px', gap: '6px', fontSize: '12px', justifyContent: 'center' }}
           >
-            <Plus size={14} /> Add Track
+            <Music2 size={14} /> New Song
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setShowAddTrack((prev) => !prev);
+              setShowNewSong(false);
+            }}
+            style={{ height: '32px', padding: '0 14px 0 12px', gap: '6px', fontSize: '12px', justifyContent: 'center' }}
+          >
+            <Plus size={14} /> Add Existing
           </Button>
         </div>
       </div>
+
+      {/* Create New Song in Ableton / FL Studio */}
+      {showNewSong && (
+        <div
+          style={{
+            padding: '14px',
+            borderRadius: '14px',
+            border: '1px solid var(--accent)',
+            background: 'var(--bg-panel)',
+            boxShadow: 'var(--shadow-border)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-main)' }}>
+              Create new song in &ldquo;{collection.name}&rdquo;
+            </div>
+            <div style={{ display: 'inline-flex', gap: '4px', padding: '2px', borderRadius: '8px', background: 'var(--overlay-1)', boxShadow: 'var(--shadow-border)' }}>
+              {([
+                { id: 'ableton', label: 'Ableton (.als)' },
+                { id: 'fl-studio', label: 'FL Studio (.flp)' },
+              ] as const).map((opt) => {
+                const active = newSongDaw === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setNewSongDaw(opt.id)}
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      background: active ? 'var(--accent)' : 'transparent',
+                      color: active ? 'var(--primary-foreground)' : 'var(--text-muted)',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              autoFocus
+              aria-label="New song title"
+              placeholder="Song name (e.g. First Frost, Winter Fog)..."
+              value={newSongName}
+              onChange={(e) => setNewSongName(e.target.value)}
+              onKeyDown={async (e) => {
+                if (e.key === 'Enter' && newSongName.trim() && !isCreatingSong) {
+                  setIsCreatingSong(true);
+                  await onCreateNewSong(collection.id, newSongName.trim(), newSongDaw, true);
+                  setNewSongName('');
+                  setIsCreatingSong(false);
+                } else if (e.key === 'Escape') {
+                  setShowNewSong(false);
+                }
+              }}
+              style={{
+                flex: '1 1 220px',
+                height: '34px',
+                padding: '0 12px',
+                borderRadius: '8px',
+                background: 'var(--overlay-1)',
+                border: '1px solid var(--panel-border)',
+                color: 'var(--text-main)',
+                fontSize: '13px',
+                outline: 'none',
+              }}
+            />
+            <Button
+              type="button"
+              className="button primary"
+              disabled={!newSongName.trim() || isCreatingSong}
+              onClick={async () => {
+                if (!newSongName.trim()) return;
+                setIsCreatingSong(true);
+                await onCreateNewSong(collection.id, newSongName.trim(), newSongDaw, true);
+                setNewSongName('');
+                setIsCreatingSong(false);
+              }}
+              style={{ height: '34px', fontSize: '12px', padding: '0 14px', gap: '6px' }}
+            >
+              {isCreatingSong ? <Loader2 size={13} className="animate-spin" /> : <ExternalLink size={13} />}
+              Create &amp; Open
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!newSongName.trim() || isCreatingSong}
+              onClick={async () => {
+                if (!newSongName.trim()) return;
+                setIsCreatingSong(true);
+                await onCreateNewSong(collection.id, newSongName.trim(), newSongDaw, false);
+                setNewSongName('');
+                setIsCreatingSong(false);
+              }}
+              style={{ height: '34px', fontSize: '12px', padding: '0 12px' }}
+            >
+              Plan Only
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Add Track Picker */}
       {showAddTrack && (
@@ -547,6 +682,18 @@ export const ReleaseBuilder: React.FC<ReleaseBuilderProps> = ({
                       {stage}
                     </span>
                     <ReadinessRing score={readiness} size={32} />
+                    <button
+                      type="button"
+                      title={`Open ${track.name} in ${track.type === 'ableton' ? 'Ableton Live' : 'FL Studio'}`}
+                      aria-label={`Open ${track.name} in DAW`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenInDaw(track);
+                      }}
+                      className="sx-icon-btn"
+                    >
+                      <ExternalLink size={13} />
+                    </button>
                     <button
                       type="button"
                       title="Remove from release"
